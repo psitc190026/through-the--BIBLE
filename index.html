@@ -219,13 +219,16 @@ function refName(g){var r=refOf(g);return BOOKS[r.b]+" "+(r.c+1);}
 
 /* ---------- storage ---------- */
 var KEY="throughbible:v2";
-var defaults={chosen:false,plan:4,start:"2027-01-01",version:"kjv",theme:"system",textSize:20,read:{},game:{},remind:"20:00",notify:false,last:{b:0,c:0}};
+var defaults={chosen:false,plan:4,start:"2027-01-01",version:"kjv",theme:"system",textSize:20,read:{},game:{},remind:"20:00",reminders:null,notify:false,last:{b:0,c:0}};
+var SLOTS=[{id:"morning",name:"Morning",def:"07:00"},{id:"afternoon",name:"Afternoon",def:"13:00"},{id:"evening",name:"Evening",def:"20:00"}];
 var S=load();
 function load(){var o=null;
   try{var raw=localStorage.getItem(KEY);if(raw)o=JSON.parse(raw);}catch(e){}
   if(!o){try{var old=localStorage.getItem("bible4x27:v1");if(old){var v1=JSON.parse(old);o={chosen:true,plan:4,start:v1.start,version:v1.version,theme:v1.theme,textSize:v1.textSize,read:{"4":v1.read||{}},game:{},remind:v1.remind,notify:v1.notify};}}catch(e){}}
   o=o||{};for(var k in defaults)if(!(k in o))o[k]=JSON.parse(JSON.stringify(defaults[k]));
-  if(!VMAP[o.version])o.version="kjv";return o;}
+  if(!VMAP[o.version])o.version="kjv";
+  if(!o.reminders||o.reminders.length!==3)o.reminders=SLOTS.map(function(sl){return{t:sl.id==="evening"&&o.remind?o.remind:sl.def,on:true};});
+  return o;}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}syncSW();}
 
 /* ---------- dates ---------- */
@@ -377,7 +380,7 @@ function vToday(v){
   for(k=0;k<p.n;k++){var n=roundDone(k),pc=Math.round(n/p.L*100);h+='<div><div class="row between small"><span>'+(p.n>1?"Read-through "+(k+1):"Whole Bible")+' <span class="muted">· '+fmt(dateOf(k*p.L),{month:"short",day:"numeric"})+' – '+fmt(dateOf(k*p.L+p.L-1),{month:"short",day:"numeric"})+'</span></span><span class="tnum muted">'+n+'/'+p.L+'</span></div><div class="progress'+(n===p.L?" ok":"")+'" style="margin-top:4px"><i style="width:'+pc+'%"></i></div></div>';}
   h+='</section>';
   h='<div id="offBox" data-kind="today">'+offlineBox("today")+'</div>'+h;
-  if(!S.notify)h+='<div class="alert info">'+I.bell+'<div class="grow"><b>Get a daily reminder</b><p class="small">Turn on reminders so you don’t forget a day.</p><div class="row" style="margin-top:8px"><button class="btn sm outline" data-go="settings">Set up reminders</button></div></div></div>';
+  if(!S.notify)h+='<div class="alert info">'+I.bell+'<div class="grow"><b>Get 3 reminders a day</b><p class="small">Morning, afternoon and evening, so you don’t forget to read.</p><div class="row" style="margin-top:8px"><button class="btn sm outline" data-go="settings">Set up reminders</button></div></div></div>';
   v.innerHTML=h;
   v.onclick=function(e){var b=e.target.closest("button");if(!b)return;
     if(b.dataset.tog){toggleRead(d,+b.dataset.tog);if(dayDone(d))toast("Day "+(d+1)+" complete! Well done.");render();}
@@ -537,12 +540,12 @@ function vSettings(v){
     '<div class="setrow"><span>Text size <span class="muted tnum">'+S.textSize+'px</span></span><div class="row" style="gap:4px"><button class="btn sm outline" data-sz="-1">A−</button><button class="btn sm outline" data-sz="1">A+</button></div></div></section>';
   h+='<section class="card"><h3>Bible version</h3><div class="verlist" role="group" aria-label="Bible version">'+VERSIONS.map(function(x){return'<button class="verrow" data-ver="'+x.id+'" aria-pressed="'+(S.version===x.id)+'"><span class="radio"></span><span class="tag">'+x.short+'</span><span class="grow"><span style="display:block">'+esc(x.name)+'</span><span class="small muted">'+esc(x.note)+'</span></span></button>';}).join("")+'</div><p class="small muted">All 8 versions are public domain and work offline. NKJV, NIV, The Message, AMP and NLT are copyrighted, so they can’t be included.</p></section>';
   h+='<section class="card"><h3>Offline Bibles</h3><div id="offBox" data-kind="settings">'+offlineBox("settings")+'</div></section>';
-  h+='<section class="card"><h3>Daily reminder</h3><div class="setrow"><label for="remT">Remind me at</label><input class="input" type="time" id="remT" value="'+S.remind+'" style="width:130px"></div>'+
-    '<label class="setrow switch" for="notifT"><span>Phone notifications</span><input type="checkbox" id="notifT"'+(S.notify?" checked":"")+'></label>';
+  h+='<section class="card"><h3>Daily reminders</h3><label class="setrow switch" for="notifT"><span><b>Reminders</b><span class="small muted" style="display:block">Up to 3 a day. They stop once today’s reading is done.</span></span><input type="checkbox" id="notifT"'+(S.notify?" checked":"")+'></label><div class="sep"></div>'+
+    SLOTS.map(function(sl,i){var r=S.reminders[i];return'<div class="setrow"><label class="row switch" for="remOn'+i+'" style="gap:12px;flex-wrap:nowrap"><input type="checkbox" id="remOn'+i+'"'+(r.on?" checked":"")+(S.notify?"":" disabled")+'><span>'+sl.name+'</span></label><input class="input" type="time" id="remT'+i+'" value="'+r.t+'" style="width:130px" aria-label="'+sl.name+' reminder time"'+(S.notify&&r.on?"":" disabled")+'></div>';}).join("");
   if(!IS_PWA)h+='<p class="small muted">Notifications work once the app is installed on your phone. In this preview you’ll still see a reminder banner when you open the app.</p>';
   else if(perm==="denied")h+='<div class="alert warn small">'+I.alert+'<div>Notifications are blocked. Open Chrome settings → Site settings → Notifications and allow this app.</div></div>';
-  else h+='<p class="small muted">Android decides exactly when background reminders arrive, so for a reminder at a fixed time every day, also add it to your phone’s calendar.</p>';
-  if(IS_PWA)h+='<button class="btn secondary" id="icsBtn">Add daily reminder to my calendar</button><button class="btn outline" id="testN">Send a test notification</button>';
+  else h+='<p class="small muted">Android decides exactly when background reminders arrive, and sometimes delays them. For reminders at exact times every day, also add them to your phone’s calendar.</p>';
+  if(IS_PWA)h+='<button class="btn secondary" id="icsBtn">Add my reminders to my calendar</button><button class="btn outline" id="testN">Send a test notification</button>';
   h+='</section>';
   h+='<section class="card"><h3>Backup</h3><p class="small muted">Copy a backup code to keep your progress safe, or paste one to restore it on a new phone.</p><div class="row"><button class="btn outline grow" id="copyB">Copy backup code</button><button class="btn outline grow" id="showR">Restore</button></div><div id="restoreBox" hidden><div class="field"><label for="restoreT">Paste backup code</label><textarea class="input" id="restoreT"></textarea></div><button class="btn" id="doR" style="margin-top:8px">Restore progress</button></div>'+
     '<div class="sep"></div><button class="btn outline" id="resetB" style="color:var(--destructive)">Reset progress for this plan</button><div id="resetBox" hidden class="alert warn small"><div class="grow">This clears every ticked chapter and game score on the '+PI().name+' plan.<div class="row" style="margin-top:8px"><button class="btn sm" id="resetY" style="background:var(--destructive);color:#fff">Yes, reset</button><button class="btn sm outline" id="resetN">Cancel</button></div></div></div></section>';
@@ -558,12 +561,13 @@ function vSettings(v){
     else if(b.id==="copyB"){var code=btoa(unescape(encodeURIComponent(JSON.stringify(S))));
       try{navigator.clipboard.writeText(code).then(function(){toast("Backup code copied");},function(){fallbackCopy(code);});}catch(er){fallbackCopy(code);}}
     else if(b.id==="showR")$("#restoreBox").hidden=false;
-    else if(b.id==="doR"){try{var o=JSON.parse(decodeURIComponent(escape(atob($("#restoreT").value.trim()))));if(!o.read)throw 0;if(o.read&&!o.read["4"]&&!o.read["3"]&&!o.read["2"]&&!o.read["1"])o.read={"4":o.read};for(var k in defaults)if(!(k in o))o[k]=defaults[k];o.chosen=true;S=o;save();applyTheme();toast("Progress restored");render();}catch(er){toast("That code didn’t work. Copy it again and paste the whole thing.");}}
+    else if(b.id==="doR"){try{var o=JSON.parse(decodeURIComponent(escape(atob($("#restoreT").value.trim()))));if(!o.read)throw 0;if(o.read&&!o.read["4"]&&!o.read["3"]&&!o.read["2"]&&!o.read["1"])o.read={"4":o.read};for(var k in defaults)if(!(k in o))o[k]=defaults[k];o.chosen=true;if(!o.reminders||o.reminders.length!==3)o.reminders=SLOTS.map(function(sl){return{t:sl.def,on:true};});S=o;save();scheduleInApp();applyTheme();toast("Progress restored");render();}catch(er){toast("That code didn’t work. Copy it again and paste the whole thing.");}}
     else if(b.id==="resetB")$("#resetBox").hidden=false;
     else if(b.id==="resetN")$("#resetBox").hidden=true;
     else if(b.id==="resetY"){S.read[S.plan]={};S.game[S.plan]={};save();toast("Progress reset");render();}};
   v.onchange=function(e){var t=e.target;
-    if(t.id==="remT"){S.remind=t.value||"20:00";save();scheduleInApp();toast("Reminder set for "+S.remind);}
+    if(/^remT\d$/.test(t.id)){var ri=+t.id.slice(4);S.reminders[ri].t=t.value||SLOTS[ri].def;save();scheduleInApp();toast(SLOTS[ri].name+" reminder set for "+fmtTime(S.reminders[ri].t));}
+    else if(/^remOn\d$/.test(t.id)){var oi=+t.id.slice(5);S.reminders[oi].on=t.checked;save();scheduleInApp();render();toast(SLOTS[oi].name+" reminder "+(t.checked?"on":"off"));}
     else if(t.id==="startD"&&t.value){S.start=t.value;save();toast("Start date updated");}
     else if(t.id==="notifT"){if(t.checked)enableNotify(t);else{S.notify=false;save();}}};
 }
@@ -574,25 +578,39 @@ var SWREG=null;
 function enableNotify(el){
   if(!IS_PWA||!("Notification" in window)){S.notify=true;save();toast("Reminder banner turned on");render();return;}
   Notification.requestPermission().then(function(p){if(p!=="granted"){el.checked=false;S.notify=false;save();toast("Please allow notifications to get reminders");render();return;}
-    S.notify=true;save();registerPeriodic();scheduleInApp();toast("Reminders are on");render();});}
+    S.notify=true;save();registerPeriodic();scheduleInApp();toast("Reminders are on: "+activeSlots().map(function(i){return fmtTime(S.reminders[i].t);}).join(", "));render();});}
 function registerPeriodic(){if(!SWREG||!("periodicSync" in SWREG))return;
-  try{navigator.permissions.query({name:"periodic-background-sync"}).then(function(st){if(st.state==="granted")SWREG.periodicSync.register("reading-reminder",{minInterval:6*60*60*1000}).catch(function(){});});}catch(e){}}
+  try{navigator.permissions.query({name:"periodic-background-sync"}).then(function(st){if(st.state==="granted")SWREG.periodicSync.register("reading-reminder",{minInterval:60*60*1000}).catch(function(){});});}catch(e){}}
 function notifyNow(title,body){
   if(!IS_PWA||!("Notification" in window)||Notification.permission!=="granted"){toast(body);return;}
   (SWREG?SWREG.showNotification(title,{body:body,icon:"icon-192.png",badge:"icon-192.png",tag:"reading"}):Promise.resolve(new Notification(title,{body:body}))).catch(function(){toast(body);});}
-var remTimer=null;
-function scheduleInApp(){clearTimeout(remTimer);if(!S.notify)return;var p=S.remind.split(":"),now=new Date(),at=new Date();at.setHours(+p[0],+p[1],0,0);
-  if(at<=now)return;remTimer=setTimeout(function(){var t=dayIndex();if(t>=0&&t<readDays()&&!dayDone(t))notifyNow("Time to read your Bible","Day "+(t+1)+": "+rangeLabel(chaptersFor(t)));},at-now);}
+function mins(t){var p=t.split(":");return +p[0]*60+ +p[1];}
+function fmtTime(t){var d=new Date();d.setHours(+t.split(":")[0],+t.split(":")[1],0,0);return d.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"});}
+function activeSlots(){return[0,1,2].filter(function(i){return S.reminders[i].on;});}
+function dayInfo(t){var c=chaptersFor(t),r=readSet(t),n=c.filter(function(g){return r.indexOf(g)>=0;}).length,nx=c.find(function(g){return r.indexOf(g)<0;});return{total:c.length,read:n,label:rangeLabel(c),next:nx===undefined?"":refName(nx)};}
+function reminderText(slot,t,info){var left=info.total-info.read;
+  if(slot===0)return{title:"Good morning! Time for God’s Word",body:"Day "+(t+1)+": "+info.label+" ("+info.total+" chapter"+(info.total>1?"s":"")+")"};
+  if(slot===1)return{title:info.read?"Keep going, you’re doing well":"Have you started today’s reading?",body:info.read?info.read+" of "+info.total+" chapters read. Next: "+info.next:"Day "+(t+1)+": "+info.label};
+  return{title:"Don’t miss today’s reading",body:left+" chapter"+(left>1?"s":"")+" left. Next: "+info.next};}
+var remTimers=[];
+function scheduleInApp(){remTimers.forEach(clearTimeout);remTimers=[];if(!S.notify)return;var now=new Date(),nowM=now.getHours()*60+now.getMinutes();
+  activeSlots().forEach(function(i){var m=mins(S.reminders[i].t);if(m<=nowM)return;var at=new Date();at.setHours(Math.floor(m/60),m%60,0,0);
+    remTimers.push(setTimeout(function(){var t=dayIndex();if(t>=0&&t<readDays()&&!dayDone(t)){var x=reminderText(i,t,dayInfo(t));notifyNow(x.title,x.body);markShown(t,i);}},at-now));});}
+function markShown(t,i){if(!("caches" in window))return;caches.open("throughbible-state").then(function(c){return c.put("shown-"+t+"-"+i,new Response("1"));}).catch(function(){});}
 function syncSW(){if(!IS_PWA||!("caches" in window))return;var t=dayIndex(),done={},labels={};
-  for(var i=Math.max(0,t-1);i<=Math.min(DAYS-1,t+1);i++){done[i]=dayDone(i);labels[i]=rangeLabel(chaptersFor(i));}
-  caches.open("throughbible-state").then(function(c){return c.put("state.json",new Response(JSON.stringify({start:S.start,remind:S.remind,notify:S.notify,done:done,labels:labels}),{headers:{"Content-Type":"application/json"}}));}).catch(function(){});}
+  var info={};for(var i=Math.max(0,t-1);i<=Math.min(DAYS-1,t+1);i++){done[i]=dayDone(i)||i>=readDays();info[i]=dayInfo(i);}
+  caches.open("throughbible-state").then(function(c){return c.put("state.json",new Response(JSON.stringify({v:2,start:S.start,reminders:S.reminders,notify:S.notify,done:done,info:info}),{headers:{"Content-Type":"application/json"}}));}).catch(function(){});}
 function downloadICS(){
-  var p=S.remind.split(":"),hh=("0"+p[0]).slice(-2),mm=("0"+p[1]).slice(-2),ds=S.start.replace(/-/g,""),end=new Date(parseD(S.start));end.setDate(end.getDate()+DAYS);
+  var on=activeSlots();if(!on.length){toast("Turn on at least one reminder first");return;}
+  var ds=S.start.replace(/-/g,""),end=new Date(parseD(S.start));end.setDate(end.getDate()+DAYS);
   var ue=end.getFullYear()+("0"+(end.getMonth()+1)).slice(-2)+("0"+end.getDate()).slice(-2);
-  var ics=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//ThroughTheBible//EN","BEGIN:VEVENT","UID:throughbible-daily@local","DTSTAMP:"+ds+"T000000","DTSTART:"+ds+"T"+hh+mm+"00","DURATION:PT"+PI().mins+"M","RRULE:FREQ=DAILY;UNTIL="+ue+"T235959","SUMMARY:Bible reading","DESCRIPTION:Open Through the Bible and read today's chapters.","BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:Time to read your Bible","TRIGGER:PT0M","END:VALARM","END:VEVENT","END:VCALENDAR"].join("\r\n");
+  var lines=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//ThroughTheBible//EN"];
+  on.forEach(function(i){var p=S.reminders[i].t.split(":"),hh=("0"+p[0]).slice(-2),mm=("0"+p[1]).slice(-2);
+    lines.push("BEGIN:VEVENT","UID:throughbible-"+SLOTS[i].id+"@local","DTSTAMP:"+ds+"T000000","DTSTART:"+ds+"T"+hh+mm+"00","DURATION:PT15M","RRULE:FREQ=DAILY;UNTIL="+ue+"T235959","SUMMARY:Bible reading ("+SLOTS[i].name.toLowerCase()+" reminder)","DESCRIPTION:Open Through the Bible and read today's chapters.","BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:Time to read your Bible","TRIGGER:PT0M","END:VALARM","END:VEVENT");});
+  lines.push("END:VCALENDAR");var ics=lines.join("\r\n");
   var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([ics],{type:"text/calendar"}));a.download="bible-reading-reminder.ics";document.body.appendChild(a);a.click();a.remove();
-  toast("Open the downloaded file to add it to your calendar");}
-function reminderBanner(){if(!S.chosen)return;var t=dayIndex();if(t<0||t>=readDays()||dayDone(t))return;var p=S.remind.split(":"),now=new Date();if(now.getHours()*60+now.getMinutes()<+p[0]*60+ +p[1])return;
+  toast("Open the downloaded file to add "+on.length+" daily reminder"+(on.length>1?"s":"")+" to your calendar");}
+function reminderBanner(){if(!S.chosen)return;var t=dayIndex();if(t<0||t>=readDays()||dayDone(t))return;var now=new Date(),nowM=now.getHours()*60+now.getMinutes();if(!activeSlots().some(function(i){return mins(S.reminders[i].t)<=nowM;}))return;
   try{if(sessionStorage.getItem("tb-banner"))return;sessionStorage.setItem("tb-banner","1");}catch(e){}
   setTimeout(function(){toast("Don’t forget today’s reading: "+rangeLabel(chaptersFor(t)));},600);}
 
