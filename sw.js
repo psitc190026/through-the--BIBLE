@@ -1,5 +1,5 @@
 // App shell only: small and reliable. The Bibles are saved by the page into "throughbible-bibles".
-const CACHE="throughbible-v4";
+const CACHE="throughbible-v5";
 const KEEP=["throughbible-state","throughbible-bibles"];
 const FILES=["./","index.html","manifest.webmanifest","icon-192.png","icon-512.png"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()));});

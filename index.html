@@ -42,6 +42,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .wrap{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--background);border-bottom:1px solid var(--border)}
 header.top .bar{display:flex;align-items:center;gap:10px;padding-block:12px}
+#refreshBtn.spin svg{animation:spin .8s linear infinite}
 header.top h1{font-size:20px;margin:0;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .logo{width:34px;height:34px;border-radius:10px;background:var(--primary);color:var(--primary-foreground);display:grid;place-items:center;flex:none}
 main{display:flex;flex-direction:column;gap:14px;padding-block:16px}
@@ -187,6 +188,7 @@ textarea.input{min-height:90px;padding:10px 12px;resize:vertical}
   <header class="top"><div class="wrap bar">
     <div class="logo" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6.5A2.5 2.5 0 0 0 4 21.5"/><path d="M12 7v6M9 10h6"/></svg></div>
     <h1 id="title">Today</h1>
+    <button class="btn ghost icon" id="refreshBtn" aria-label="Refresh the app"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
     <button class="btn ghost icon" id="themeBtn" aria-label="Switch night mode"></button>
   </div><div class="wrap subbar" id="subbar" hidden></div></header>
   <main class="wrap" id="view"></main>
@@ -655,6 +657,27 @@ if(IS_PWA){
     if(L.innerHTML){L.innerHTML="";if(route==="plan")render();pushGuard();return;}
     if(S.chosen&&route!=="today"){go("today");pushGuard();return;}
     exitDialog();});}
+
+/* ---------- refresh ----------
+   Online: ask for the newest app files, wait for them to install, then reload.
+   The page itself is always fetched fresh when online, so a reload shows every change. */
+function refreshApp(){var btn=$("#refreshBtn");if(btn.classList.contains("spin"))return;
+  if(!navigator.onLine){toast("You’re offline. Connect to the internet to get the latest version.");return;}
+  btn.classList.add("spin");btn.setAttribute("aria-label","Refreshing");
+  function reload(msg){try{sessionStorage.setItem("tb-refreshed",msg);}catch(e){}location.reload();}
+  if(!(IS_PWA&&"serviceWorker" in navigator)){setTimeout(function(){reload("App refreshed");},300);return;}
+  var done=false;function finish(msg){if(done)return;done=true;reload(msg);}
+  navigator.serviceWorker.getRegistration().then(function(reg){
+    if(!reg){finish("App refreshed");return;}
+    navigator.serviceWorker.addEventListener("controllerchange",function(){finish("Updated to the newest version");});
+    return reg.update().then(function(){var nw=reg.installing||reg.waiting;
+      if(!nw){finish("You have the newest version");return;}
+      nw.addEventListener("statechange",function(){if(nw.state==="activated")finish("Updated to the newest version");});
+      setTimeout(function(){finish("Updated to the newest version");},8000);});
+  }).catch(function(){finish("App refreshed");});
+  setTimeout(function(){finish("App refreshed");},12000);}
+$("#refreshBtn").onclick=refreshApp;
+try{var rf=sessionStorage.getItem("tb-refreshed");if(rf){sessionStorage.removeItem("tb-refreshed");setTimeout(function(){toast(rf);},400);}}catch(e){}
 
 /* ---------- boot ---------- */
 if(IS_PWA&&"serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").then(function(){return navigator.serviceWorker.ready;}).then(function(reg){SWREG=reg;if(S.notify)registerPeriodic();syncSW();}).catch(function(){});}
