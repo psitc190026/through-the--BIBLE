@@ -120,6 +120,12 @@ textarea.input{min-height:90px;padding:10px 12px;resize:vertical}
 .verse:hover{background:var(--muted)}
 .verse .vref{display:block;font-size:14px;font-weight:700;color:var(--primary);margin-bottom:2px}
 .verse .vtext{display:block;font-size:var(--text-size);line-height:1.55;max-width:65ch}
+.subbar{display:flex;gap:8px;align-items:center;padding-block:0 10px}
+.subbar .chips{flex:1;margin:0;padding:2px 0}
+.subbar .sz{display:flex;gap:4px;flex:none}
+.dialog-wrap{position:fixed;inset:0;background:rgb(0 0 0/.45);z-index:25;display:grid;place-items:center;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.dialog{background:var(--card);color:var(--card-foreground);border-radius:18px;padding:20px;width:100%;max-width:360px;display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 30px rgb(0 0 0/.25)}
+.dialog .row{justify-content:flex-end}
 .readnav{position:sticky;bottom:calc(62px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;background:var(--background);padding-block:10px;border-top:1px solid var(--border)}
 .picker{display:grid;grid-template-columns:1fr 110px;gap:8px}
 /* plan picker */
@@ -182,7 +188,7 @@ textarea.input{min-height:90px;padding:10px 12px;resize:vertical}
     <div class="logo" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6.5A2.5 2.5 0 0 0 4 21.5"/><path d="M12 7v6M9 10h6"/></svg></div>
     <h1 id="title">Today</h1>
     <button class="btn ghost icon" id="themeBtn" aria-label="Switch night mode"></button>
-  </div></header>
+  </div><div class="wrap subbar" id="subbar" hidden></div></header>
   <main class="wrap" id="view"></main>
 </div>
 <nav class="tabs" aria-label="Main"><div class="inner" id="tabs"></div></nav>
@@ -334,7 +340,7 @@ var route="today",R={mode:"plan",day:0,pos:0,b:0,c:0};
 function go(r){route=r;render();window.scrollTo(0,0);}
 function renderTabs(){$("#tabs").innerHTML=TABS.map(function(t){return'<button data-tab="'+t[0]+'"'+(route===t[0]?' aria-current="page"':"")+">"+I[t[0]]+"<span>"+t[1]+"</span></button>";}).join("");}
 $("#tabs").onclick=function(e){var b=e.target.closest("button");if(!b)return;if(!S.chosen){toast("Pick a reading plan first");return;}if(b.dataset.tab==="game"){G=null;GDAY=null;}go(b.dataset.tab);};
-function render(){renderTabs();var v=$("#view");v.onclick=null;v.onchange=null;
+function render(){renderTabs();var v=$("#view");v.onclick=null;v.onchange=null;v.onkeydown=null;$("#subbar").hidden=!(S.chosen&&route==="read");
   if(!S.chosen){$("#title").textContent="Choose your plan";return vChoose(v);}
   $("#title").textContent={today:"Today",read:"Read",plan:"My Plan",game:"Daily Game",settings:"Settings"}[route];
   ({today:vToday,read:vRead,plan:vPlan,game:vGame,settings:vSettings})[route](v);}
@@ -401,22 +407,38 @@ function vRead(v){
     head='<div class="picker"><select class="input" id="bookSel" aria-label="Book">'+BOOKS.map(function(n,i){return'<option value="'+i+'"'+(i===R.b?" selected":"")+">"+n+"</option>";}).join("")+'</select><select class="input" id="chSel" aria-label="Chapter">'+Array.from({length:COUNTS[R.b]},function(_,i){return'<option value="'+i+'"'+(i===R.c?" selected":"")+">Ch "+(i+1)+"</option>";}).join("")+'</select></div>'+
       '<div><button class="btn sm outline" id="planBtn">Back to today’s reading</button></div>';}
   var r=refOf(g);
-  v.innerHTML=head+versionChips()+'<article class="card reader"><div class="rhead row between"><div><p class="small muted">'+esc(VMAP[S.version].name)+'</p><h2 class="ch">'+esc(BOOKS[r.b])+' '+(r.c+1)+'</h2></div><div class="row" style="gap:4px"><button class="btn sm outline" data-sz="-1" aria-label="Smaller text">A−</button><button class="btn sm outline" data-sz="1" aria-label="Larger text">A+</button></div></div><div class="verses" id="txt"><div class="spinner" role="status" aria-label="Loading"></div></div></article><p class="small muted" style="text-align:center">Tap a verse to compare it in every version.</p>'+navBar(g);
-  getVersion(S.version).then(function(books){if(route!=="read")return;var vv=chapterText(books,g);
-    $("#txt").innerHTML=vv.length?vv.map(function(t,i){return t?'<div class="verse" role="button" tabindex="0" data-verse="'+i+'"><span class="vref">'+esc(BOOKS[r.b])+' '+(r.c+1)+':'+(i+1)+'</span><span class="vtext">'+esc(t)+'</span></div>':"";}).join(""):'<p class="muted" style="padding:16px">This chapter is not in this version.</p>';})
-   .catch(function(){$("#txt").innerHTML='<p class="muted" style="padding:16px">Could not load this version. Open the app once while online so it can save the text for offline use.</p>';});
+  $("#title").textContent=BOOKS[r.b]+" "+(r.c+1);
+  var sb=$("#subbar");sb.innerHTML=versionChips()+'<div class="sz"><button class="btn sm outline" data-sz="-1" aria-label="Smaller text">A−</button><button class="btn sm outline" data-sz="1" aria-label="Larger text">A+</button></div>';
+  sb.onclick=function(e){var b=e.target.closest("button");if(!b)return;
+    if(b.dataset.ver){if(b.dataset.ver!==S.version)switchVersion(b.dataset.ver,g,r);}
+    else if(b.dataset.sz){var a=topVerse();S.textSize=Math.max(14,Math.min(32,S.textSize+2*b.dataset.sz));save();applyTheme();scrollToVerse(a);}};
+  v.innerHTML=head+'<article class="card reader"><div class="rhead"><p class="small muted" id="vname">'+esc(VMAP[S.version].name)+'</p><h2 class="ch">'+esc(BOOKS[r.b])+' '+(r.c+1)+'</h2></div><div class="verses" id="txt"><div class="spinner" role="status" aria-label="Loading"></div></div></article><p class="small muted" style="text-align:center">Tap a verse to compare it in every version.</p>'+navBar(g);
+  loadText(g,r,-1);
   v.onclick=function(e){var vs=e.target.closest("[data-verse]");if(vs){compareSheet(g,+vs.dataset.verse);return;}
     var b=e.target.closest("button");if(!b)return;
-    if(b.dataset.ver){S.version=b.dataset.ver;save();render();}
-    else if(b.dataset.sz){S.textSize=Math.max(14,Math.min(32,S.textSize+2*b.dataset.sz));save();applyTheme();}
-    else if(b.id==="freeBtn"){var rr=refOf(g);R={mode:"free",b:rr.b,c:rr.c};render();}
+    if(b.id==="freeBtn"){var rr=refOf(g);R={mode:"free",b:rr.b,c:rr.c};render();}
     else if(b.id==="planBtn"){var d=clampDay(dayIndex()),cc=chaptersFor(d),nx=cc.find(function(x){return !isRead(d,x);});R={mode:"plan",day:d,pos:Math.max(0,cc.indexOf(nx))};render();}
     else if(b.dataset.nav){navigate(+b.dataset.nav,g);}
     else if(b.id==="markBtn"){markAndNext(g);}};
   v.onkeydown=function(e){var vs=e.target.closest&&e.target.closest("[data-verse]");if(vs&&(e.key==="Enter"||e.key===" ")){e.preventDefault();compareSheet(g,+vs.dataset.verse);}};
   v.onchange=function(e){if(e.target.id==="bookSel"){R.b=+e.target.value;R.c=0;render();}else if(e.target.id==="chSel"){R.c=+e.target.value;render();window.scrollTo(0,0);}};
-  var on=$(".chip[aria-pressed=true]");if(on)on.scrollIntoView({inline:"center",block:"nearest"});
+  centerChip();
 }
+function centerChip(){var on=$("#subbar .chip[aria-pressed=true]"),box=$("#subbar .chips");if(on&&box)box.scrollLeft=on.offsetLeft-box.offsetLeft-(box.clientWidth-on.offsetWidth)/2;}
+function loadText(g,r,anchor){var ver=S.version;
+  getVersion(ver).then(function(books){if(route!=="read"||S.version!==ver)return;var vv=chapterText(books,g);
+    $("#txt").innerHTML=vv.length?vv.map(function(t,i){return t?'<div class="verse" role="button" tabindex="0" data-verse="'+i+'"><span class="vref">'+esc(BOOKS[r.b])+' '+(r.c+1)+':'+(i+1)+'</span><span class="vtext">'+esc(t)+'</span></div>':"";}).join(""):'<p class="muted" style="padding:16px">This chapter is not in this version.</p>';
+    scrollToVerse(anchor);})
+   .catch(function(){if(S.version===ver)$("#txt").innerHTML='<p class="muted" style="padding:16px">Could not load this version. Open the app once while online so it can save the text for offline use.</p>';});}
+/* keep the reader on the same verse when the version or text size changes */
+function headerBottom(){return $("header.top").getBoundingClientRect().bottom;}
+function topVerse(){var hb=headerBottom(),vs=document.querySelectorAll("#txt .verse");for(var i=0;i<vs.length;i++){if(vs[i].getBoundingClientRect().bottom>hb+8)return i===0&&vs[0].getBoundingClientRect().top>hb?-1:+vs[i].dataset.verse;}return -1;}
+function scrollToVerse(i){if(i<0)return;var el=document.querySelector('#txt [data-verse="'+i+'"]');if(el)window.scrollBy(0,el.getBoundingClientRect().top-headerBottom()-6);}
+function switchVersion(ver,g,r){var a=topVerse();S.version=ver;save();
+  document.querySelectorAll("#subbar .chip").forEach(function(c){c.setAttribute("aria-pressed",String(c.dataset.ver===ver));});centerChip();
+  $("#vname").textContent=VMAP[ver].name;
+  if(!TEXT[ver]){var h=$("#txt").offsetHeight;$("#txt").style.minHeight=h+"px";$("#txt").innerHTML='<div class="spinner" role="status" aria-label="Loading"></div>';}
+  loadText(g,r,a);setTimeout(function(){var t=$("#txt");if(t)t.style.minHeight="";},1500);}
 function compareSheet(g,vi){var r=refOf(g),ref=BOOKS[r.b]+" "+(r.c+1)+":"+(vi+1),L=$("#layer");
   L.innerHTML='<div class="overlay" data-close><div class="sheet" role="dialog" aria-modal="true" aria-label="'+esc(ref)+' in every version"><div class="card-head"><h2>'+esc(ref)+'</h2><button class="btn ghost icon" data-close aria-label="Close">✕</button></div><div id="cmpList">'+
     VERSIONS.map(function(x){return'<div class="cmp" data-cv="'+x.id+'"><div class="row between"><span class="badge'+(x.id===S.version?" pri":"")+'">'+x.short+'</span><button class="btn ghost icon" data-copy="'+x.id+'" aria-label="Copy '+x.short+'">'+I.copy+'</button></div><p class="ctext muted small">Loading…</p></div>';}).join("")+'</div></div></div>';
@@ -613,6 +635,26 @@ function downloadICS(){
 function reminderBanner(){if(!S.chosen)return;var t=dayIndex();if(t<0||t>=readDays()||dayDone(t))return;var now=new Date(),nowM=now.getHours()*60+now.getMinutes();if(!activeSlots().some(function(i){return mins(S.reminders[i].t)<=nowM;}))return;
   try{if(sessionStorage.getItem("tb-banner"))return;sessionStorage.setItem("tb-banner","1");}catch(e){}
   setTimeout(function(){toast("Don’t forget today’s reading: "+rangeLabel(chaptersFor(t)));},600);}
+
+/* ---------- phone back button ----------
+   The app keeps one extra history entry. Back closes an open panel first, then returns to Today,
+   and on Today asks before leaving. A second back press while asking leaves the app. */
+var hasGuard=false,exitAsking=false;
+function pushGuard(){if(hasGuard)return;try{history.pushState({tbGuard:1},"");hasGuard=true;}catch(e){}}
+function exitDialog(){exitAsking=true;var t=dayIndex(),left=0;if(S.chosen&&t>=0&&t<readDays()){var inf=dayInfo(t);left=inf.total-inf.read;}
+  var L=$("#layer");L.innerHTML='<div class="dialog-wrap" data-stay><div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="exT" aria-describedby="exD"><h2 id="exT">Leave Through the Bible?</h2><p class="muted" id="exD">'+(left?"You still have "+left+" chapter"+(left>1?"s":"")+" to read today. ":"")+'Your progress is saved.</p><div class="row"><button class="btn outline" id="exitGo">Exit</button><button class="btn" id="exitStay">Stay</button></div><p class="small muted">Or press back again to leave.</p></div></div>';
+  setTimeout(function(){var b=$("#exitStay");if(b)b.focus();},50);
+  L.onclick=function(e){if(e.target.id==="exitStay"||e.target.hasAttribute("data-stay")){closeExit();}
+    else if(e.target.id==="exitGo"){try{window.close();}catch(er){}setTimeout(function(){toast("Press your phone’s back button once more to leave");},300);}};}
+function closeExit(){exitAsking=false;$("#layer").innerHTML="";pushGuard();}
+if(IS_PWA){
+  ["pointerdown","keydown"].forEach(function(ev){window.addEventListener(ev,function(){if(!exitAsking)pushGuard();},true);});
+  window.addEventListener("popstate",function(){hasGuard=false;
+    if(exitAsking)return;
+    var L=$("#layer");
+    if(L.innerHTML){L.innerHTML="";if(route==="plan")render();pushGuard();return;}
+    if(S.chosen&&route!=="today"){go("today");pushGuard();return;}
+    exitDialog();});}
 
 /* ---------- boot ---------- */
 if(IS_PWA&&"serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").then(function(){return navigator.serviceWorker.ready;}).then(function(reg){SWREG=reg;if(S.notify)registerPeriodic();syncSW();}).catch(function(){});}
