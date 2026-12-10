@@ -1,5 +1,5 @@
 // App shell only: small and reliable. The Bibles are saved by the page into "throughbible-bibles".
-const CACHE="throughbible-v9";
+const CACHE="throughbible-v10";
 const KEEP=["throughbible-state","throughbible-bibles"];
 const FILES=["./","index.html","manifest.webmanifest","icon-192.png","icon-512.png"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()));});
@@ -9,8 +9,16 @@ self.addEventListener("fetch",e=>{
   const url=new URL(req.url);if(url.origin!==location.origin)return;
   const isBible=url.pathname.endsWith(".json");
   if(req.mode==="navigate"){
-    // Fresh page when online, saved page when offline.
-    e.respondWith(fetch(req).then(res=>{const cp=res.clone();caches.open(CACHE).then(c=>c.put("index.html",cp));return res;}).catch(()=>caches.match("index.html").then(r=>r||caches.match("./"))));
+    // Fresh page when the internet answers quickly; otherwise open the saved copy at once.
+    // A slow or patchy connection never keeps the app from opening, and the fresh copy is still saved when it arrives.
+    const saved=()=>caches.match("index.html").then(r=>r||caches.match("./"));
+    const net=fetch(req).then(res=>{if(res.ok){const cp=res.clone();caches.open(CACHE).then(c=>c.put("index.html",cp));}return res;});
+    e.respondWith(new Promise(resolve=>{let done=false;
+      const useSaved=()=>saved().then(r=>{if(!done&&r){done=true;resolve(r);}});
+      const t=setTimeout(useSaved,3000);
+      net.then(res=>{clearTimeout(t);if(!done){done=true;resolve(res);}}).catch(()=>{clearTimeout(t);saved().then(r=>{if(!done){done=true;resolve(r||Response.error());}});});
+    }));
+    e.waitUntil(net.catch(()=>{}));
     return;}
   e.respondWith(caches.match(req,{ignoreSearch:true}).then(r=>r||fetch(req).then(res=>{
     if(!isBible&&res.ok){const cp=res.clone();caches.open(CACHE).then(c=>c.put(req,cp));}

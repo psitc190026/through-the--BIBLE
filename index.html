@@ -138,6 +138,8 @@ textarea.input{min-height:90px;padding:10px 12px;resize:vertical}
 .tag-c{background:var(--success-soft);color:var(--success)}
 .tag-m{background:var(--warning-soft);color:var(--warning)}
 .tag-p{background:var(--muted);color:var(--foreground)}
+.updbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom,0px));z-index:29;background:var(--foreground);color:var(--background);border-radius:12px;padding:10px 10px 10px 16px;display:flex;gap:12px;align-items:center;width:min(calc(100% - 32px),420px);box-shadow:0 8px 24px rgb(0 0 0/.25)}
+.updbar .btn{background:var(--background);color:var(--foreground);flex:none}
 .readnav{position:sticky;bottom:calc(62px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;background:var(--background);padding-block:10px;border-top:1px solid var(--border)}
 .picker{display:grid;grid-template-columns:1fr 110px;gap:8px}
 /* plan picker */
@@ -199,6 +201,7 @@ textarea.input{min-height:90px;padding:10px 12px;resize:vertical}
   <header class="top"><div class="wrap bar">
     <div class="logo" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6.5A2.5 2.5 0 0 0 4 21.5"/><path d="M12 7v6M9 10h6"/></svg></div>
     <h1 id="title">Today</h1>
+    <span class="badge" id="netPill" hidden>Offline</span>
     <button class="btn ghost icon" id="refreshBtn" aria-label="Refresh the app"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
     <button class="btn ghost icon" id="themeBtn" aria-label="Switch night mode"></button>
   </div><div class="wrap subbar" id="subbar" hidden></div></header>
@@ -313,8 +316,11 @@ function offlineBox(kind){
   return'<div class="alert '+(online?"info":"warn")+'">'+(online?I.bell:I.alert)+'<div class="grow">'+msg+'<div class="progress" style="margin-top:8px;background:var(--card)"><i style="width:'+Math.round(n/all*100)+'%"></i></div>'+list+(!OFF.busy&&online?'<div class="row" style="margin-top:8px"><button class="btn sm" data-saveall>Save all Bibles now</button></div>':"")+'</div></div>';}
 function offlineChanged(){try{var el=document.getElementById("offBox");if(el)el.innerHTML=offlineBox(el.dataset.kind);}catch(e){}}
 document.addEventListener("click",function(e){if(e.target.closest("[data-saveall]"))saveAllOffline();});
-window.addEventListener("online",function(){offlineChanged();saveAllOffline();});
-window.addEventListener("offline",offlineChanged);
+/* Connection status. Everything works offline; when the connection comes back the app
+   finishes saving any missing Bibles and quietly checks for a new version. */
+function netChanged(){var p=document.getElementById("netPill");if(p)p.hidden=navigator.onLine;offlineChanged();}
+window.addEventListener("online",function(){netChanged();toast("Back online");saveAllOffline();setTimeout(silentUpdate,1500);});
+window.addEventListener("offline",function(){netChanged();toast("You’re offline. Everything still works.");});
 function chapterText(books,g){var r=refOf(g);return(books[r.b]&&books[r.b][r.c])||[];}
 
 /* ---------- icons ---------- */
@@ -506,6 +512,7 @@ function togglePrayed(ps){var st=pstate(),a=st.prayed,i=a.indexOf(ps),tk=keyOf(t
   else if(!full&&st.doneOn===tk){st.doneOn=null;S.praiseLog=S.praiseLog.filter(function(x){return x!==tk;});}
   save();}
 function praiseStreak(){var log=S.praiseLog||[],n=0,d=new Date(todayD());if(log.indexOf(keyOf(d))<0)d.setDate(d.getDate()-1);while(n<400&&log.indexOf(keyOf(d))>=0){n++;d.setDate(d.getDate()-1);}return n;}
+function praiseCount(){var ps={},n=0;PRAISE.forEach(function(p){ps[p[0]]=1;n+=p[2]-p[1]+1;});return{passages:PRAISE.length,psalms:Object.keys(ps).length,verses:n};}
 function vPraise(v){
   var sb=$("#subbar");sb.innerHTML=versionChips()+'<div class="sz"><button class="btn sm outline" data-sz="-1" aria-label="Smaller text">A−</button><button class="btn sm outline" data-sz="1" aria-label="Larger text">A+</button></div>';
   sb.onclick=function(e){var b=e.target.closest("button");if(!b)return;
@@ -651,7 +658,7 @@ function vSettings(v){
     [["light","Day"],["dark","Night"],["system","Auto"]].map(function(t){return'<button data-theme-set="'+t[0]+'" aria-pressed="'+(S.theme===t[0])+'">'+t[1]+'</button>';}).join("")+'</div></div>'+
     '<div class="setrow"><span>Text size <span class="muted tnum">'+S.textSize+'px</span></span><div class="row" style="gap:4px"><button class="btn sm outline" data-sz="-1">A−</button><button class="btn sm outline" data-sz="1">A+</button></div></div></section>';
   h+='<section class="card"><h3>Bible version</h3><div class="verlist" role="group" aria-label="Bible version">'+VERSIONS.map(function(x){return'<button class="verrow" data-ver="'+x.id+'" aria-pressed="'+(S.version===x.id)+'"><span class="radio"></span><span class="tag">'+x.short+'</span><span class="grow"><span style="display:block">'+esc(x.name)+'</span><span class="small muted">'+esc(x.note)+'</span></span></button>';}).join("")+'</div><p class="small muted">All 8 versions are public domain and work offline. NKJV, NIV, The Message, AMP and NLT are copyrighted, so they can’t be included.</p></section>';
-  h+='<section class="card"><h3>Offline Bibles</h3><div id="offBox" data-kind="settings">'+offlineBox("settings")+'</div></section>';
+  h+='<section class="card"><h3>Offline</h3><p class="small muted">Everything in the app works without internet: reading, your plan, Praise, the game, reminders and settings. Your progress saves on this phone the moment you tick something, online or offline. When you’re back online, the app saves any missing Bibles and checks for updates by itself.</p><h3>Offline Bibles</h3><div id="offBox" data-kind="settings">'+offlineBox("settings")+'</div></section>';
   h+='<section class="card"><h3>Daily reminders</h3><label class="setrow switch" for="notifT"><span><b>Reminders</b><span class="small muted" style="display:block">Up to 3 a day. Tap a time to change it. They stop once today’s reading is done.</span></span><input type="checkbox" id="notifT"'+(S.notify?" checked":"")+'></label><div class="sep"></div>'+
     SLOTS.map(function(sl,i){var r=S.reminders[i];return'<div class="setrow"><label class="row switch" for="remOn'+i+'" style="gap:12px;flex-wrap:nowrap"><input type="checkbox" id="remOn'+i+'"'+(r.on?" checked":"")+'><span>'+sl.name+'</span></label><input class="input" type="time" id="remT'+i+'" value="'+r.t+'" style="width:130px" aria-label="'+sl.name+' reminder time"></div>';}).join("");
   if(!IS_PWA)h+='<p class="small muted">Notifications work once the app is installed on your phone. In this preview you’ll still see a reminder banner when you open the app.</p>';
@@ -765,6 +772,16 @@ function refreshApp(){var btn=$("#refreshBtn");if(btn.classList.contains("spin")
   }).catch(function(){finish("App refreshed");});
   setTimeout(function(){finish("App refreshed");},12000);}
 $("#refreshBtn").onclick=refreshApp;
+var updShown=false;
+function showUpdateBar(){if(updShown||$("#refreshBtn").classList.contains("spin"))return;updShown=true;var d=document.createElement("div");d.className="updbar";d.setAttribute("role","status");
+  d.innerHTML='<span class="grow small" style="font-weight:700">A new version of the app is ready.</span><button class="btn sm" id="updGo">Update</button>';document.body.appendChild(d);
+  $("#updGo").onclick=function(){try{sessionStorage.setItem("tb-refreshed","Updated to the newest version");}catch(e){}location.reload();};}
+/* A new version took over in the background: offer to reload into it. Not on the very first install. */
+if(IS_PWA&&"serviceWorker" in navigator){var hadCtl=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener("controllerchange",function(){if(hadCtl)showUpdateBar();hadCtl=true;});}
+function silentUpdate(){if(!(IS_PWA&&"serviceWorker" in navigator)||!navigator.onLine)return;
+  navigator.serviceWorker.getRegistration().then(function(reg){if(!reg)return;
+    reg.update().then(function(){var nw=reg.installing||reg.waiting;if(!nw)return;
+      if(nw.state==="activated")return showUpdateBar();nw.addEventListener("statechange",function(){if(nw.state==="activated")showUpdateBar();});}).catch(function(){});});}
 try{var rf=sessionStorage.getItem("tb-refreshed");if(rf){sessionStorage.removeItem("tb-refreshed");setTimeout(function(){toast(rf);},400);}}catch(e){}
 
 /* ---------- boot ---------- */
@@ -772,6 +789,7 @@ if(IS_PWA&&"serviceWorker" in navigator){navigator.serviceWorker.register("sw.js
 applyTheme();
 R={mode:"plan",day:clampDay(dayIndex()),pos:0};
 render();scheduleInApp();reminderBanner();
+netChanged();setTimeout(silentUpdate,5000);setInterval(silentUpdate,30*60*1000);
 if(canCache()){try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}catch(e){}
   checkSaved().then(function(){getVersion(S.version).catch(function(){}).then(function(){if(navigator.onLine)saveAllOffline();});});}
 else getVersion(S.version).catch(function(){});
