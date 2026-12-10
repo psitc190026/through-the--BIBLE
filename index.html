@@ -241,7 +241,7 @@ function refName(g){var r=refOf(g);return BOOKS[r.b]+" "+(r.c+1);}
 
 /* ---------- storage ---------- */
 var KEY="throughbible:v2";
-var defaults={chosen:false,plan:4,start:"2027-01-01",version:"kjv",theme:"system",textSize:20,read:{},game:{},prayed:{},praiseStart:null,remind:"20:00",reminders:null,notify:false,last:{b:0,c:0}};
+var defaults={chosen:false,plan:4,start:"2027-01-01",version:"kjv",theme:"system",textSize:20,read:{},game:{},prayed:{},praiseStart:null,pset:null,praiseLog:[],remind:"20:00",reminders:null,notify:false,last:{b:0,c:0}};
 var SLOTS=[{id:"morning",name:"Morning",def:"07:00"},{id:"afternoon",name:"Afternoon",def:"13:00"},{id:"evening",name:"Evening",def:"20:00"}];
 var S=load();
 function load(){var o=null;
@@ -398,10 +398,11 @@ function vToday(v){
     h+=doneN===chs.length?'<button class="btn block" data-play="'+d+'">'+(gm?"Play today’s game again · best "+gm.best:"Play today’s game")+'</button>'
       :'<button class="btn block" data-start="'+(next===undefined?chs[0]:next)+'">'+(doneN?"Continue reading":"Start reading")+'</button>';
     h+='</section>';}
-  var pk=praiseToday(),pset=praiseSet(pk),ppr=prayedOn(keyOf(todayD())),pdone=pset.filter(function(x){return ppr.indexOf(x)>=0;}).length,pst=praiseStreak();
-  h+='<section class="card"><div class="card-head"><div><p class="small muted">Praise Psalms · day '+(pk+1)+' of '+PCYCLE+'</p><h2>Today’s '+pset.length+' praise Psalms</h2></div><span class="badge'+(pdone===pset.length?" ok":"")+' tnum">'+pdone+'/'+pset.length+'</span></div>'+
+  var pk=praiseToday(),pset=praiseSet(pk),ppr=curPrayed(),pdone=pset.filter(function(x){return ppr.indexOf(x)>=0;}).length,pst=praiseStreak();
+  h+='<section class="card"><div class="card-head"><div><p class="small muted">Praise Psalms · set '+(pk+1)+' of '+PCYCLE+'</p><h2>Today’s '+pset.length+' praise Psalms</h2></div><span class="badge'+(pdone===pset.length?" ok":"")+' tnum">'+pdone+'/'+pset.length+'</span></div>'+
     '<div class="progress'+(pdone===pset.length?" ok":"")+'"><i style="width:'+Math.round(pdone/pset.length*100)+'%"></i></div>'+
     '<div class="chlist">'+pset.map(function(ps){var dn=ppr.indexOf(ps)>=0;return'<div class="row" style="flex-wrap:nowrap;gap:0"><button class="chitem'+(dn?" done":"")+'" data-ptog="'+ps+'" aria-pressed="'+dn+'"><span class="check">'+I.check+'</span><span class="chname">Psalm '+ps+'</span></button><button class="btn ghost icon" data-popen="'+ps+'" aria-label="Pray Psalm '+ps+'">'+I.chev+'</button></div>';}).join("")+'</div>'+
+    (S.pset.doneOn?'<p class="small" style="color:var(--success);font-weight:700">Done for today. Your next '+PER_DAY+' Psalms come tomorrow.</p>':S.pset.since<keyOf(todayD())?'<p class="small" style="color:var(--warning);font-weight:700">Still waiting since '+fmt(parseD(S.pset.since))+'. These stay until all of them are prayed.</p>':'')+
     (pst>1?'<p class="small muted">'+pst+' days in a row of praise. Keep going!</p>':'')+
     '<button class="btn block'+(pdone===pset.length?" secondary":"")+'" data-praytoday>'+(pdone===pset.length?"Pray them again":pdone?"Continue praying":"Pray today’s Psalms")+'</button></section>';
   var st=streak(),tot=chaptersReadTotal(),bibles=0;for(var k=0;k<p.n;k++)if(roundDone(k)===p.L)bibles++;
@@ -488,28 +489,35 @@ var PF={theme:"all",mode:"day",day:null};
 var PSALM_LIST=[];PRAISE.forEach(function(p){if(PSALM_LIST.indexOf(p[0])<0)PSALM_LIST.push(p[0]);});
 var PER_DAY=5,PCYCLE=Math.ceil(PSALM_LIST.length/PER_DAY);
 function keyOf(d){return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);}
-function praiseDayFor(d){if(!S.praiseStart){S.praiseStart=keyOf(todayD());save();}var n=Math.round((d-parseD(S.praiseStart))/864e5);return((n%PCYCLE)+PCYCLE)%PCYCLE;}
-function praiseToday(){return praiseDayFor(todayD());}
+/* The current set stays until every Psalm in it is prayed. The next set appears the day after it is finished. */
+function pstate(){var tk=keyOf(todayD());
+  if(!S.pset||typeof S.pset.k!=="number"){var k=0,pr=[];
+    if(S.praiseStart){var n=Math.round((todayD()-parseD(S.praiseStart))/864e5);k=((n%PCYCLE)+PCYCLE)%PCYCLE;pr=((S.prayed||{})[tk]||[]).slice();}
+    S.pset={k:k,prayed:pr,since:tk,doneOn:null};if(praiseSet(k).every(function(x){return pr.indexOf(x)>=0;})){S.pset.doneOn=tk;S.praiseLog=[tk];}save();}
+  if(S.pset.doneOn&&S.pset.doneOn<tk){S.pset={k:(S.pset.k+1)%PCYCLE,prayed:[],since:tk,doneOn:null};save();}
+  return S.pset;}
+function praiseToday(){return pstate().k;}
+function curPrayed(){return pstate().prayed;}
 function praiseSet(k){return PSALM_LIST.slice(k*PER_DAY,k*PER_DAY+PER_DAY);}
-function prayedOn(key){return(S.prayed&&S.prayed[key])||[];}
-function togglePrayed(ps){var key=keyOf(todayD()),a=prayedOn(key).slice(),i=a.indexOf(ps);if(i<0)a.push(ps);else a.splice(i,1);S.prayed[key]=a;
-  var cut=new Date(todayD());cut.setDate(cut.getDate()-120);var ck=keyOf(cut);Object.keys(S.prayed).forEach(function(k){if(k<ck)delete S.prayed[k];});save();
-  var set=praiseSet(praiseToday());if(i<0&&set.every(function(x){return a.indexOf(x)>=0;}))toast("You’ve prayed all "+set.length+" praise Psalms today. Well done!");}
-function praiseStreak(){var n=0,d=new Date(todayD());function full(dd){var set=praiseSet(praiseDayFor(dd)),pr=prayedOn(keyOf(dd));return set.every(function(x){return pr.indexOf(x)>=0;});}
-  if(!full(d))d.setDate(d.getDate()-1);while(n<400&&full(d)){n++;d.setDate(d.getDate()-1);}return n;}
-function praiseCount(){var ps={},n=0;PRAISE.forEach(function(p){ps[p[0]]=1;n+=p[2]-p[1]+1;});return{passages:PRAISE.length,psalms:Object.keys(ps).length,verses:n};}
+function togglePrayed(ps){var st=pstate(),a=st.prayed,i=a.indexOf(ps),tk=keyOf(todayD());if(i<0)a.push(ps);else a.splice(i,1);
+  if(!Array.isArray(S.praiseLog))S.praiseLog=[];
+  var full=praiseSet(st.k).every(function(x){return a.indexOf(x)>=0;});
+  if(full&&!st.doneOn){st.doneOn=tk;if(S.praiseLog.indexOf(tk)<0)S.praiseLog.push(tk);S.praiseLog=S.praiseLog.slice(-400);toast("All "+praiseSet(st.k).length+" praise Psalms prayed. Your next set comes tomorrow.");}
+  else if(!full&&st.doneOn===tk){st.doneOn=null;S.praiseLog=S.praiseLog.filter(function(x){return x!==tk;});}
+  save();}
+function praiseStreak(){var log=S.praiseLog||[],n=0,d=new Date(todayD());if(log.indexOf(keyOf(d))<0)d.setDate(d.getDate()-1);while(n<400&&log.indexOf(keyOf(d))>=0){n++;d.setDate(d.getDate()-1);}return n;}
 function vPraise(v){
   var sb=$("#subbar");sb.innerHTML=versionChips()+'<div class="sz"><button class="btn sm outline" data-sz="-1" aria-label="Smaller text">A−</button><button class="btn sm outline" data-sz="1" aria-label="Larger text">A+</button></div>';
   sb.onclick=function(e){var b=e.target.closest("button");if(!b)return;
     if(b.dataset.ver&&b.dataset.ver!==S.version){var a=topPraise();S.version=b.dataset.ver;save();document.querySelectorAll("#subbar .chip").forEach(function(c){c.setAttribute("aria-pressed",String(c.dataset.ver===S.version));});centerChip();fillPraise(a);}
     else if(b.dataset.sz){var a2=topPraise();S.textSize=Math.max(14,Math.min(32,S.textSize+2*b.dataset.sz));save();applyTheme();scrollToPraise(a2);}};
-  var k=praiseCount(),groups=[],tk=praiseToday(),dk=PF.day===null?tk:PF.day,dset=praiseSet(dk),isToday=dk===tk,ppr=prayedOn(keyOf(todayD())),dayMode=PF.mode==="day";
+  var k=praiseCount(),groups=[],tk=praiseToday(),dk=PF.day===null?tk:PF.day,dset=praiseSet(dk),isToday=dk===tk,pst8=pstate(),ppr=curPrayed(),dayMode=PF.mode==="day";
   PRAISE.forEach(function(p,i){if(dayMode){if(dset.indexOf(p[0])<0)return;}else if(PF.theme!=="all"&&p[3].indexOf(PF.theme)<0)return;var g=groups[groups.length-1];if(!g||g.ps!==p[0]){g={ps:p[0],items:[]};groups.push(g);}g.items.push(i);});
   var seg='<div class="seg" role="group" aria-label="Show"><button data-pmode="day" aria-pressed="'+dayMode+'">5 a day</button><button data-pmode="all" aria-pressed="'+(!dayMode)+'">All '+k.psalms+' Psalms</button></div>';
   var h;
   if(dayMode){var dn=dset.filter(function(x){return ppr.indexOf(x)>=0;}).length;
-    h='<section class="card" style="gap:10px">'+seg+'<div class="row between" style="flex-wrap:nowrap"><button class="btn outline icon" data-pday="-1" aria-label="Previous day">'+I.left+'</button><div style="text-align:center;min-width:0"><p class="small muted">'+(isToday?"Today":"Day "+(dk+1)+" of the list")+' · day '+(dk+1)+' of '+PCYCLE+'</p><h2>Psalms '+dset.join(", ")+'</h2></div><button class="btn outline icon" data-pday="1" aria-label="Next day">'+I.chev+'</button></div>'+
-      (isToday?'<p class="small muted">Pray through these 5 Psalms of praise and tick each one when you’re done. '+dn+' of '+dset.length+' prayed today.</p>':'<div class="row between"><p class="small muted">You’re looking at another day’s Psalms.</p><button class="btn sm outline" data-pday="0">Back to today</button></div>')+'</section>';}
+    h='<section class="card" style="gap:10px">'+seg+'<div class="row between" style="flex-wrap:nowrap"><button class="btn outline icon" data-pday="-1" aria-label="Previous set">'+I.left+'</button><div style="text-align:center;min-width:0"><p class="small muted">'+(isToday?"Your current set":"Preview")+' · set '+(dk+1)+' of '+PCYCLE+'</p><h2>Psalms '+dset.join(", ")+'</h2></div><button class="btn outline icon" data-pday="1" aria-label="Next set">'+I.chev+'</button></div>'+
+      (isToday?'<p class="small muted">'+dn+' of '+dset.length+' prayed. '+(pst8.doneOn?"Done for today. Your next set comes tomorrow.":"Tick each Psalm when you’ve prayed it. These stay until all of them are prayed, then the next set comes the following day.")+'</p>':'<div class="row between"><p class="small muted">This is a preview of another set. You can only mark your current set.</p><button class="btn sm outline" data-pday="0">Back to my set</button></div>')+'</section>';}
   else h='<section class="card" style="gap:8px">'+seg+'<h2>Praise from the Psalms</h2><p class="small muted">'+k.passages+' passages from '+k.psalms+' Psalms ('+k.verses+' verses) that praise and exalt the name of God, His greatness and His creation. Tap a verse to compare it in every version.</p>'+
     '<div class="pfilters" role="group" aria-label="Theme">'+[["all","All"]].concat(Object.keys(THEMES).map(function(t){return[t,THEMES[t]];})).map(function(t){return'<button class="chip" data-theme-f="'+t[0]+'" aria-pressed="'+(PF.theme===t[0])+'">'+t[1]+'</button>';}).join("")+'</div>'+
     '<div class="field"><label for="jumpPs">Go to a Psalm</label><select class="input" id="jumpPs"><option value="">Choose a Psalm…</option>'+groups.map(function(g){return'<option value="'+g.ps+'">Psalm '+g.ps+'</option>';}).join("")+'</select></div></section>';
@@ -524,7 +532,7 @@ function vPraise(v){
     if(b.dataset.themeF){PF.theme=b.dataset.themeF;vPraise(v);window.scrollTo(0,0);}
     else if(b.dataset.pmode){PF.mode=b.dataset.pmode;PF.day=null;vPraise(v);window.scrollTo(0,0);}
     else if(b.dataset.pday!==undefined){var st=+b.dataset.pday;PF.day=st===0?null:(((PF.day===null?praiseToday():PF.day)+st)%PCYCLE+PCYCLE)%PCYCLE;if(PF.day===praiseToday())PF.day=null;vPraise(v);window.scrollTo(0,0);}
-    else if(b.dataset.pray){var ps=+b.dataset.pray;togglePrayed(ps);var on=prayedOn(keyOf(todayD())).indexOf(ps)>=0;
+    else if(b.dataset.pray){var ps=+b.dataset.pray;togglePrayed(ps);var on=curPrayed().indexOf(ps)>=0;
       b.outerHTML=on?'<button class="btn sm" style="background:var(--success);color:#fff" data-pray="'+ps+'" aria-pressed="true">'+I.check+' Prayed</button>':'<button class="btn sm" data-pray="'+ps+'" aria-pressed="false">Mark as prayed</button>';}
     else if(b.dataset.readps){R={mode:"free",b:18,c:+b.dataset.readps-1};go("read");}};
   v.onchange=function(e){if(e.target.id==="jumpPs"&&e.target.value){var el=document.getElementById("ps-"+e.target.value);if(el)window.scrollBy(0,el.getBoundingClientRect().top-headerBottom()-8);e.target.value="";}};
