@@ -70,6 +70,7 @@ p{margin:0}
 .badge{display:inline-flex;align-items:center;gap:4px;padding:2px 10px;border-radius:999px;font-size:13px;font-weight:700;background:var(--muted);color:var(--muted-foreground);white-space:nowrap}
 .badge.ok{background:var(--success-soft);color:var(--success)}
 .badge.bad{background:var(--destructive-soft);color:var(--destructive)}
+.badge.warn{background:var(--warning-soft);color:var(--warning)}
 .badge.pri{background:var(--secondary);color:var(--secondary-foreground)}
 .progress{height:10px;border-radius:999px;background:var(--muted);overflow:hidden}
 .progress>i{display:block;height:100%;background:var(--primary);border-radius:999px;transition:width .4s}
@@ -140,6 +141,33 @@ textarea.input{min-height:90px;padding:10px 12px;resize:vertical}
 .tag-p{background:var(--muted);color:var(--foreground)}
 .updbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom,0px));z-index:29;background:var(--foreground);color:var(--background);border-radius:12px;padding:10px 10px 10px 16px;display:flex;gap:12px;align-items:center;width:min(calc(100% - 32px),420px);box-shadow:0 8px 24px rgb(0 0 0/.25)}
 .updbar .btn{background:var(--background);color:var(--foreground);flex:none}
+@media (max-width:380px){.logo{display:none}}
+#settingsBtn[aria-current="page"]{color:var(--primary);background:var(--secondary)}
+.goal{display:flex;flex-direction:column;gap:8px;padding-block:12px;border-top:1px solid var(--border)}
+.goal:first-of-type{border-top:0;padding-top:0}
+.goal .gtop{display:flex;align-items:center;gap:12px}
+.gcheck{width:30px;height:30px;border-radius:9px;border:2px solid var(--border);display:grid;place-items:center;flex:none;color:transparent;background:transparent;cursor:pointer;padding:0}
+.gcheck[aria-pressed="true"]{background:var(--success);border-color:var(--success);color:#fff}
+.gcheck.auto{cursor:default;border-style:dashed}
+.gcheck.auto[aria-pressed="true"]{border-style:solid}
+.gname{flex:1;min-width:0;display:flex;flex-direction:column}
+.gname b{font-size:16px}
+.gname span{font-size:13px;color:var(--muted-foreground)}
+.stepper{display:inline-flex;align-items:center;gap:6px}
+.stepper output{min-width:36px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.gdots{display:grid;grid-template-columns:repeat(16,1fr);gap:3px}
+.gd{aspect-ratio:1;max-width:100%;border-radius:3px;background:var(--muted)}
+.gd.on{background:var(--success)}
+.gd.half{background:color-mix(in srgb,var(--success) 45%,var(--muted))}
+.gd.na{background:transparent;box-shadow:inset 0 0 0 1px var(--border)}
+.gd.fut{opacity:.3}
+.rv{display:flex;flex-direction:column;gap:8px;padding-block:12px;border-top:1px solid var(--border)}
+.rv:first-of-type{border-top:0;padding-top:0}
+.sumgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sumbox{border-radius:12px;padding:10px 12px;min-width:0}
+.sumbox.best{background:var(--success-soft)}
+.sumbox.work{background:var(--warning-soft)}
+.sumbox ul{margin:4px 0 0;padding-left:18px}
 .readnav{position:sticky;bottom:calc(62px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;background:var(--background);padding-block:10px;border-top:1px solid var(--border)}
 .picker{display:grid;grid-template-columns:1fr 110px;gap:8px}
 /* plan picker */
@@ -204,6 +232,7 @@ textarea.input{min-height:90px;padding:10px 12px;resize:vertical}
     <span class="badge" id="netPill" hidden>Offline</span>
     <button class="btn ghost icon" id="refreshBtn" aria-label="Refresh the app"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
     <button class="btn ghost icon" id="themeBtn" aria-label="Switch night mode"></button>
+    <button class="btn ghost icon" id="settingsBtn" aria-label="Settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></button>
   </div><div class="wrap subbar" id="subbar" hidden></div></header>
   <main class="wrap" id="view"></main>
 </div>
@@ -244,7 +273,7 @@ function refName(g){var r=refOf(g);return BOOKS[r.b]+" "+(r.c+1);}
 
 /* ---------- storage ---------- */
 var KEY="throughbible:v2";
-var defaults={chosen:false,plan:4,start:"2027-01-01",version:"kjv",theme:"system",textSize:20,read:{},game:{},prayed:{},praiseStart:null,pset:null,praiseLog:[],remind:"20:00",reminders:null,notify:false,last:{b:0,c:0}};
+var defaults={chosen:false,plan:4,start:"2027-01-01",version:"kjv",theme:"system",textSize:20,read:{},game:{},prayed:{},praiseStart:null,pset:null,praiseLog:[],log:{},reviewSeen:null,goalsStart:null,remind:"20:00",reminders:null,notify:false,last:{b:0,c:0}};
 var SLOTS=[{id:"morning",name:"Morning",def:"07:00"},{id:"afternoon",name:"Afternoon",def:"13:00"},{id:"evening",name:"Evening",def:"20:00"}];
 var S=load();
 function load(){var o=null;
@@ -329,6 +358,7 @@ var I={
  read:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg>',
  plan:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
  praise:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9l-4.6 1.9L12 15.5l-1.9-4.6L5.5 9l4.6-1.4z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8zM5 15l.6 1.4L7 17l-1.4.6L5 19l-.6-1.4L3 17l1.4-.6z"/></svg>',
+ goals:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>',
  game:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="12" rx="5"/><path d="M7 11v4M5 13h4M15 12h.01M18 14h.01"/></svg>',
  settings:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>',
  moon:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
@@ -358,15 +388,16 @@ $("#themeBtn").onclick=function(){S.theme=isDark()?"light":"dark";save();applyTh
 try{matchMedia("(prefers-color-scheme: dark)").addEventListener("change",applyTheme);}catch(e){}
 
 /* ---------- routing ---------- */
-var TABS=[["today","Today"],["read","Read"],["praise","Praise"],["plan","Plan"],["game","Game"],["settings","Settings"]];
+var TABS=[["today","Today"],["read","Read"],["praise","Praise"],["goals","Goals"],["plan","Plan"],["game","Game"]];
 var route="today",R={mode:"plan",day:0,pos:0,b:0,c:0};
 function go(r){route=r;render();window.scrollTo(0,0);}
-function renderTabs(){$("#tabs").innerHTML=TABS.map(function(t){return'<button data-tab="'+t[0]+'"'+(route===t[0]?' aria-current="page"':"")+">"+I[t[0]]+"<span>"+t[1]+"</span></button>";}).join("");}
+function renderTabs(){var sb=document.getElementById("settingsBtn");if(sb){if(route==="settings")sb.setAttribute("aria-current","page");else sb.removeAttribute("aria-current");}$("#tabs").innerHTML=TABS.map(function(t){return'<button data-tab="'+t[0]+'"'+(route===t[0]?' aria-current="page"':"")+">"+I[t[0]]+"<span>"+t[1]+"</span></button>";}).join("");}
+$("#settingsBtn").onclick=function(){if(!S.chosen){toast("Pick a reading plan first");return;}go("settings");};
 $("#tabs").onclick=function(e){var b=e.target.closest("button");if(!b)return;if(!S.chosen){toast("Pick a reading plan first");return;}if(b.dataset.tab==="game"){G=null;GDAY=null;}go(b.dataset.tab);};
 function render(){renderTabs();var v=$("#view");v.onclick=null;v.onchange=null;v.onkeydown=null;$("#subbar").hidden=!(S.chosen&&(route==="read"||route==="praise"));
   if(!S.chosen){$("#title").textContent="Choose your plan";return vChoose(v);}
-  $("#title").textContent={today:"Today",read:"Read",praise:"Praise",plan:"My Plan",game:"Daily Game",settings:"Settings"}[route];
-  ({today:vToday,read:vRead,praise:vPraise,plan:vPlan,game:vGame,settings:vSettings})[route](v);}
+  $("#title").textContent={today:"Today",read:"Read",praise:"Praise",goals:"Spiritual Plan",plan:"My Plan",game:"Daily Game",settings:"Settings"}[route];
+  ({today:vToday,read:vRead,praise:vPraise,goals:vGoals,plan:vPlan,game:vGame,settings:vSettings})[route](v);}
 
 /* ---------- plan picker ---------- */
 function planCards(sel){return'<div class="plans" role="group" aria-label="Reading plans">'+[4,3,2,1].map(function(n){var p=PLAN_INFO[n],avg=Math.round(TOTAL_CH/p.L*10)/10,dn=planDaysDone(n);
@@ -411,6 +442,7 @@ function vToday(v){
     (S.pset.doneOn?'<p class="small" style="color:var(--success);font-weight:700">Done for today. Your next '+PER_DAY+' Psalms come tomorrow.</p>':S.pset.since<keyOf(todayD())?'<p class="small" style="color:var(--warning);font-weight:700">Still waiting since '+fmt(parseD(S.pset.since))+'. These stay until all of them are prayed.</p>':'')+
     (pst>1?'<p class="small muted">'+pst+' days in a row of praise. Keep going!</p>':'')+
     '<button class="btn block'+(pdone===pset.length?" secondary":"")+'" data-praytoday>'+(pdone===pset.length?"Pray them again":pdone?"Continue praying":"Pray today’s Psalms")+'</button></section>';
+  h+=goalsTodayCard();
   var st=streak(),tot=chaptersReadTotal(),bibles=0;for(var k=0;k<p.n;k++)if(roundDone(k)===p.L)bibles++;
   h+='<section class="card"><div class="row between"><h3>Your year</h3><button class="btn sm outline" data-changeplan>'+p.name+' · change</button></div><div class="stats"><div class="stat"><b>'+st+'</b><span>day streak</span></div><div class="stat"><b>'+tot+'</b><span>chapters read</span></div><div class="stat"><b>'+bibles+'/'+p.n+'</b><span>Bibles done</span></div></div>';
   for(k=0;k<p.n;k++){var n=roundDone(k),pc=Math.round(n/p.L*100);h+='<div><div class="row between small"><span>'+(p.n>1?"Read-through "+(k+1):"Whole Bible")+' <span class="muted">· '+fmt(dateOf(k*p.L),{month:"short",day:"numeric"})+' – '+fmt(dateOf(k*p.L+p.L-1),{month:"short",day:"numeric"})+'</span></span><span class="tnum muted">'+n+'/'+p.L+'</span></div><div class="progress'+(n===p.L?" ok":"")+'" style="margin-top:4px"><i style="width:'+pc+'%"></i></div></div>';}
@@ -419,6 +451,7 @@ function vToday(v){
   if(!S.notify)h+='<div class="alert info">'+I.bell+'<div class="grow"><b>Get 3 reminders a day</b><p class="small">Morning, afternoon and evening, so you don’t forget to read.</p><div class="row" style="margin-top:8px"><button class="btn sm outline" data-go="settings">Set up reminders</button></div></div></div>';
   v.innerHTML=h;
   v.onclick=function(e){var b=e.target.closest("button");if(!b)return;
+    if(goalsTodayClick(b))return;
     if(b.dataset.tog){toggleRead(d,+b.dataset.tog);if(dayDone(d))toast("Day "+(d+1)+" complete! Well done.");render();}
     else if(b.dataset.open||b.dataset.start){var g=+(b.dataset.open||b.dataset.start);R={mode:"plan",day:d,pos:chs.indexOf(g)};go("read");}
     else if(b.dataset.catch){var cd=+b.dataset.catch,cc=chaptersFor(cd),nx=cc.find(function(g){return !isRead(cd,g);});R={mode:"plan",day:cd,pos:Math.max(0,cc.indexOf(nx))};go("read");}
@@ -493,14 +526,16 @@ function markAndNext(g){var chs=chaptersFor(R.day),was=dayDone(R.day);toggleRead
 var PF={theme:"all",mode:"day",day:null};
 /* Daily praise: 5 Psalms a day from the Praise list, in order, starting again after the last one. */
 var PSALM_LIST=[];PRAISE.forEach(function(p){if(PSALM_LIST.indexOf(p[0])<0)PSALM_LIST.push(p[0]);});
-var PER_DAY=5,PCYCLE=Math.ceil(PSALM_LIST.length/PER_DAY);
+var PER_DAY=10,PCYCLE=Math.ceil(PSALM_LIST.length/PER_DAY);
 function keyOf(d){return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);}
 /* The current set stays until every Psalm in it is prayed. The next set appears the day after it is finished. */
 function pstate(){var tk=keyOf(todayD());
   if(!S.pset||typeof S.pset.k!=="number"){var k=0,pr=[];
     if(S.praiseStart){var n=Math.round((todayD()-parseD(S.praiseStart))/864e5);k=((n%PCYCLE)+PCYCLE)%PCYCLE;pr=((S.prayed||{})[tk]||[]).slice();}
-    S.pset={k:k,prayed:pr,since:tk,doneOn:null};if(praiseSet(k).every(function(x){return pr.indexOf(x)>=0;})){S.pset.doneOn=tk;S.praiseLog=[tk];}save();}
-  if(S.pset.doneOn&&S.pset.doneOn<tk){S.pset={k:(S.pset.k+1)%PCYCLE,prayed:[],since:tk,doneOn:null};save();}
+    S.pset={k:k,prayed:pr,since:tk,doneOn:null,per:PER_DAY};if(praiseSet(k).every(function(x){return pr.indexOf(x)>=0;})){S.pset.doneOn=tk;S.praiseLog=[tk];}save();}
+  if((S.pset.per||5)!==PER_DAY){var first=S.pset.k*(S.pset.per||5),nk=Math.min(PCYCLE-1,Math.floor(first/PER_DAY)),nset=praiseSet(nk);
+    S.pset={k:nk,prayed:S.pset.prayed.filter(function(x){return nset.indexOf(x)>=0;}),since:S.pset.since,doneOn:null,per:PER_DAY};save();}
+  if(S.pset.doneOn&&S.pset.doneOn<tk){S.pset={k:(S.pset.k+1)%PCYCLE,prayed:[],since:tk,doneOn:null,per:PER_DAY};save();}
   return S.pset;}
 function praiseToday(){return pstate().k;}
 function curPrayed(){return pstate().prayed;}
@@ -520,7 +555,7 @@ function vPraise(v){
     else if(b.dataset.sz){var a2=topPraise();S.textSize=Math.max(14,Math.min(32,S.textSize+2*b.dataset.sz));save();applyTheme();scrollToPraise(a2);}};
   var k=praiseCount(),groups=[],tk=praiseToday(),dk=PF.day===null?tk:PF.day,dset=praiseSet(dk),isToday=dk===tk,pst8=pstate(),ppr=curPrayed(),dayMode=PF.mode==="day";
   PRAISE.forEach(function(p,i){if(dayMode){if(dset.indexOf(p[0])<0)return;}else if(PF.theme!=="all"&&p[3].indexOf(PF.theme)<0)return;var g=groups[groups.length-1];if(!g||g.ps!==p[0]){g={ps:p[0],items:[]};groups.push(g);}g.items.push(i);});
-  var seg='<div class="seg" role="group" aria-label="Show"><button data-pmode="day" aria-pressed="'+dayMode+'">5 a day</button><button data-pmode="all" aria-pressed="'+(!dayMode)+'">All '+k.psalms+' Psalms</button></div>';
+  var seg='<div class="seg" role="group" aria-label="Show"><button data-pmode="day" aria-pressed="'+dayMode+'">'+PER_DAY+' a day</button><button data-pmode="all" aria-pressed="'+(!dayMode)+'">All '+k.psalms+' Psalms</button></div>';
   var h;
   if(dayMode){var dn=dset.filter(function(x){return ppr.indexOf(x)>=0;}).length;
     h='<section class="card" style="gap:10px">'+seg+'<div class="row between" style="flex-wrap:nowrap"><button class="btn outline icon" data-pday="-1" aria-label="Previous set">'+I.left+'</button><div style="text-align:center;min-width:0"><p class="small muted">'+(isToday?"Your current set":"Preview")+' · set '+(dk+1)+' of '+PCYCLE+'</p><h2>Psalms '+dset.join(", ")+'</h2></div><button class="btn outline icon" data-pday="1" aria-label="Next set">'+I.chev+'</button></div>'+
@@ -553,6 +588,158 @@ function fillPraise(anchor){var ver=S.version;
   .catch(function(){document.querySelectorAll("[data-pass]").forEach(function(el){el.innerHTML='<p class="muted small" style="padding:12px 16px">Could not load this version. Open the app once while online so it can save it.</p>';});});}
 function topPraise(){var hb=headerBottom(),vs=document.querySelectorAll("[data-pv]");for(var i=0;i<vs.length;i++){if(vs[i].getBoundingClientRect().bottom>hb+8)return vs[i].dataset.pv;}return -1;}
 function scrollToPraise(a){if(a===-1||a===undefined)return;var el=document.querySelector('[data-pv="'+a+'"]');if(el)window.scrollBy(0,el.getBoundingClientRect().top-headerBottom()-6);}
+
+/* ---------- SPIRITUAL PLAN ----------
+   Eight goals. Two fill in by themselves from the app (Bible reading, praise Psalms); the rest are logged by hand.
+   Logs live in S.log by date: {"2027-01-05":{qt:1,study:1,studyNote:"Grace",evang:1,tracts:20,fast:1,give:1,giveNote:"",pray:2}}
+   pray: 2 = full night (1:00–4:30 am), 1 = part of it. */
+var GOALS=[
+  {id:"read",name:"Read through the Bible",freq:"daily",auto:true,short:"Bible reading"},
+  {id:"praise",name:"10 praise Psalms",freq:"daily",auto:true,short:"Praise Psalms"},
+  {id:"qt",name:"Morning quiet time",freq:"daily",short:"Quiet time"},
+  {id:"study",name:"Bible topical study",freq:"daily",short:"Topical study",note:"Topic (optional)"},
+  {id:"evang",name:"Evangelism",freq:"weekly",target:1,short:"Evangelism"},
+  {id:"fast",name:"Fasting",freq:"monthly",target:5,ideal:7,short:"Fasting"},
+  {id:"give",name:"Give to someone",freq:"monthly",target:1,short:"Giving",note:"Who or what (optional)"},
+  {id:"pray",name:"Midnight prayer",freq:"daily",short:"Midnight prayer",sub:"1:00 – 4:30 am"}];
+var GMAP={};GOALS.forEach(function(g){GMAP[g.id]=g;});
+var TIPS={
+  read:"Read at the same time each day, and use the catch-up button on Today when you fall behind.",
+  praise:"Pray a few Psalms at a time through the day. The set waits for you until it is finished.",
+  qt:"Prepare the night before: Bible, notebook and a quiet spot, and keep your phone away until you are done.",
+  study:"Set a fixed daily study time, and choose your next topic before you finish the current one.",
+  evang:"Fix one day each week for evangelism, and keep a few tracts in your bag every day.",
+  fast:"Mark your fasting days at the start of the month so they are planned, not left to chance.",
+  give:"Decide early in the month who you will bless, and set the gift aside.",
+  pray:"Sleep early, set an alarm for 12:50 am, and prepare a prayer list before bed."};
+var GV={mode:"log",date:null,ym:null};
+function logFor(k){return(S.log&&S.log[k])||{};}
+function setLog(k,field,val){if(!S.log)S.log={};var o=Object.assign({},S.log[k]||{});
+  if(val===null||val===undefined||val===""||val===0||val===false)delete o[field];else o[field]=val;
+  if(Object.keys(o).length)S.log[k]=o;else delete S.log[k];save();}
+function planDayOf(d){return Math.round((d-parseD(S.start))/864e5);}
+/* 1 done, 0.5 part (midnight prayer), 0 not done, null = does not apply that day (no reading before the plan starts) */
+/* Days before you started tracking don't count against you. */
+function trackStart(){var tk=keyOf(todayD());if(!S.goalsStart){S.goalsStart=tk;save();}var st=S.goalsStart;Object.keys(S.log||{}).forEach(function(k){if(k<st)st=k;});return st;}
+function goalValue(g,d){var L=logFor(keyOf(d));if(keyOf(d)<trackStart())return null;
+  if(g.id==="read"){var i=planDayOf(d);if(i<0||i>=readDays())return null;return dayDone(i)?1:0;}
+  if(g.id==="praise")return(S.praiseLog||[]).indexOf(keyOf(d))>=0?1:0;
+  if(g.id==="pray")return L.pray===2?1:L.pray===1?0.5:0;
+  return L[g.id]?1:0;}
+function monday(d){var x=new Date(d);var wd=(x.getDay()+6)%7;x.setDate(x.getDate()-wd);return keyOf(x);}
+function monthName(y,m,long){return new Date(y,m,1).toLocaleDateString(undefined,{month:long?"long":"short",year:"numeric"});}
+/* Progress for one goal in one month. For the current month only the days so far count. */
+function goalMonth(g,y,m){var days=new Date(y,m+1,0).getDate(),t=todayD(),last;
+  if(y>t.getFullYear()||(y===t.getFullYear()&&m>t.getMonth()))last=0;else if(y===t.getFullYear()&&m===t.getMonth())last=t.getDate();else last=days;
+  var dots=[],done=0,target=0,weeks={},extra=0,counted=0;
+  for(var dd=1;dd<=days;dd++){var d=new Date(y,m,dd);
+    if(dd>last){dots.push("fut");continue;}
+    var v=goalValue(g,d);dots.push(v===null?"na":v===1?"on":v>0?"half":"");
+    if(v===null)continue;counted++;
+    if(g.freq==="daily"){target++;done+=v;}
+    else if(g.freq==="weekly"){var wk=monday(d);if(!(wk in weeks))weeks[wk]=0;weeks[wk]+=v;}
+    else done+=v;
+    if(g.id==="evang")extra+=(+logFor(keyOf(d)).tracts||0);}
+  if(g.freq==="weekly"){var curWk=monday(t),ks=Object.keys(weeks).filter(function(k){return !(k===curWk&&weeks[k]===0);});target=ks.length;done=ks.filter(function(k){return weeks[k]>0;}).length;}
+  var expected=null;
+  /* monthly goals: judged on the share of the month tracked so far, so a part month isn't held to the full target */
+  if(g.freq==="monthly"){target=g.target;expected=g.target*counted/days;}
+  var pct=null;
+  if(g.freq==="monthly"){if(counted>0)pct=Math.min(1,done/expected);}else if(target>0)pct=Math.min(1,done/target);
+  return{g:g,done:done,target:target,pct:pct,dots:dots,last:last,days:days,extra:extra,counted:counted};}
+function statusOf(p){if(p===null)return{t:"Not started",c:""};if(p>=0.9)return{t:"Excellent",c:"ok"};if(p>=0.7)return{t:"Good",c:"ok"};if(p>=0.4)return{t:"Needs work",c:"warn"};return{t:"Needs attention",c:"bad"};}
+function countText(r){var g=r.g,n=Math.round(r.done*10)/10;
+  if(g.freq==="daily")return r.target?n+" of "+r.target+" days":"Starts with your reading plan";
+  if(g.freq==="weekly")return r.target?r.done+" of "+r.target+" week"+(r.target>1?"s":""):"No weeks yet";
+  return n+" of "+g.target+(g.id==="fast"?" days (ideal "+g.ideal+")":" time"+(g.target>1?"s":""))+(r.last&&r.last<r.days?" so far":"")+(r.counted<r.last?" · tracked "+r.counted+" day"+(r.counted===1?"":"s"):"");}
+
+/* Shared row renderer for the log (big) and the Today card (compact) */
+function goalRow(g,d,compact){var k=keyOf(d),L=logFor(k),v=goalValue(g,d),on=v===1,part=v===0.5,isToday=k===keyOf(todayD());
+  var sub=g.sub||"";
+  if(g.id==="read"){var i=planDayOf(d);sub=v===null?(i<0?"Your plan starts "+fmt(parseD(S.start),{month:"short",day:"numeric"}):"No reading set for this day"):(on?"Done":"Day "+(i+1)+": "+rangeLabel(chaptersFor(i)))+" · from your reading plan";}
+  if(g.id==="praise")sub=on?"Set finished · from Praise":(isToday?"Today’s set: "+curPrayed().length+" of "+praiseSet(praiseToday()).length+" prayed":"Not finished that day");
+  if(!compact&&(g.freq!=="daily")){var r=goalMonth(g,d.getFullYear(),d.getMonth());
+    if(g.freq==="weekly"){var wk=monday(d),any=false;for(var j=0;j<7;j++){var x=parseD(wk);x.setDate(x.getDate()+j);if(goalValue(g,x)>0)any=true;}sub=(any?"Done this week":"Not yet this week")+" · target once a week";}
+    else sub="This month: "+countText(r);}
+  var btn=g.auto?'<span class="gcheck auto" aria-pressed="'+on+'" aria-label="'+(on?"Done":"Not done")+', fills in by itself">'+I.check+'</span>'
+    :g.id==="pray"?'<button class="gcheck" data-gtog="pray" aria-pressed="'+(on||part)+'" aria-label="Midnight prayer: '+(on?"full night":part?"part":"not yet")+'"'+(part?' style="background:color-mix(in srgb,var(--success) 50%,var(--card));border-color:var(--success);color:#fff"':'')+'>'+I.check+'</button>'
+    :'<button class="gcheck" data-gtog="'+g.id+'" aria-pressed="'+on+'" aria-label="'+esc(g.name)+(on?", done":", not done")+'">'+I.check+'</button>';
+  var go=compact&&(g.auto||g.id==="pray")?'<button class="btn ghost icon" data-ggo="'+g.id+'" aria-label="Open '+esc(g.short)+'">'+I.chev+'</button>':'';
+  var h='<div class="goal"><div class="gtop">'+btn+'<div class="gname"><b>'+esc(compact?g.short:g.name)+'</b><span>'+esc(sub)+'</span></div>'+go+'</div>';
+  if(!compact){
+    if(g.id==="pray")h+='<div class="seg" role="group" aria-label="Midnight prayer" style="align-self:flex-start">'+[[0,"Not yet"],[1,"Part"],[2,"Full 1:00–4:30"]].map(function(o){return'<button data-gpray="'+o[0]+'" aria-pressed="'+((L.pray||0)===o[0])+'">'+o[1]+'</button>';}).join("")+'</div>';
+    if(g.id==="evang"&&on)h+='<div style="display:flex;flex-direction:column;gap:6px"><span class="small">Gospel tracts printed or shared today</span><span class="stepper"><button class="btn sm outline" data-gtract="-5" aria-label="5 fewer">−5</button><button class="btn sm outline icon" data-gtract="-1" aria-label="1 fewer">−</button><output aria-live="polite">'+(L.tracts||0)+'</output><button class="btn sm outline icon" data-gtract="1" aria-label="1 more">+</button><button class="btn sm outline" data-gtract="5" aria-label="5 more">+5</button></span></div>';
+    if(g.note&&on)h+='<input class="input" id="gnote-'+g.id+'" data-gnote="'+g.id+'" placeholder="'+esc(g.note)+'" value="'+esc(L[g.id+"Note"]||"")+'" maxlength="120">';}
+  return h+'</div>';}
+function toggleGoal(g,k){var L=logFor(k);if(g==="pray")setLog(k,"pray",L.pray?0:2);else{setLog(k,g,L[g]?0:1);if(L[g]){setLog(k,g+"Note","");if(g==="evang")setLog(k,"tracts",0);}}}
+function dailyDoneCount(d){var n=0;GOALS.forEach(function(g){if(goalValue(g,d)===1)n++;});return n;}
+
+function vGoals(v){
+  var t=todayD();if(!GV.ym)GV.ym=[t.getFullYear(),t.getMonth()];
+  var seg='<div class="seg" role="group" aria-label="Show"><button data-gmode="log" aria-pressed="'+(GV.mode==="log")+'">Log</button><button data-gmode="review" aria-pressed="'+(GV.mode==="review")+'">Monthly review</button></div>';
+  if(GV.mode==="log"){
+    var d=GV.date?parseD(GV.date):t,k=keyOf(d),isToday=k===keyOf(t);
+    var h='<section class="card" style="gap:10px">'+seg+'<div class="row between" style="flex-wrap:nowrap"><button class="btn outline icon" data-gday="-1" aria-label="Previous day">'+I.left+'</button><div style="text-align:center;min-width:0"><p class="small muted">'+(isToday?"Today":"Logging an earlier day")+'</p><h2>'+fmt(d,{weekday:"long",month:"long",day:"numeric"})+'</h2></div><button class="btn outline icon" data-gday="1" aria-label="Next day"'+(isToday?" disabled":"")+'>'+I.chev+'</button></div>'+
+      (isToday?'':'<div class="row between"><p class="small muted">Forgot to log? You can fill in earlier days here.</p><button class="btn sm outline" data-gday="0">Back to today</button></div>')+'</section>';
+    h+='<section class="card" style="gap:0">'+GOALS.map(function(g){return goalRow(g,d,false);}).join("")+'</section>';
+    h+='<p class="small muted" style="text-align:center">Bible reading and praise Psalms tick themselves from the Today and Praise screens.</p>';
+    v.innerHTML=h;
+    v.onclick=function(e){var b=e.target.closest("button");if(!b)return;
+      if(b.dataset.gmode){GV.mode=b.dataset.gmode;vGoals(v);window.scrollTo(0,0);}
+      else if(b.dataset.gday!==undefined){var st=+b.dataset.gday;if(st===0)GV.date=null;else{var nd=new Date(d);nd.setDate(nd.getDate()+st);GV.date=keyOf(nd)>=keyOf(t)?null:keyOf(nd);}vGoals(v);}
+      else if(b.dataset.gtog){var y=window.scrollY;toggleGoal(b.dataset.gtog,k);vGoals(v);window.scrollTo(0,y);if(dailyDoneCount(d)===GOALS.length)toast("Every goal done today. Well done!");}
+      else if(b.dataset.gpray!==undefined){var y2=window.scrollY;setLog(k,"pray",+b.dataset.gpray);vGoals(v);window.scrollTo(0,y2);}
+      else if(b.dataset.gtract){var n=Math.max(0,(+logFor(k).tracts||0)+(+b.dataset.gtract));setLog(k,"tracts",n);var o=b.parentNode.querySelector("output");if(o)o.textContent=n;}};
+    v.onchange=function(e){var el=e.target;if(el.dataset.gnote){setLog(k,el.dataset.gnote+"Note",el.value.trim());toast("Saved");}};
+    return;}
+  // ---------- monthly review ----------
+  var y=GV.ym[0],m=GV.ym[1],isCur=y===t.getFullYear()&&m===t.getMonth();
+  var rows=GOALS.map(function(g){return goalMonth(g,y,m);});
+  var py=m===0?y-1:y,pm=m===0?11:m-1,prev=GOALS.map(function(g){return goalMonth(g,py,pm);});
+  var scored=rows.filter(function(r){return r.pct!==null;});
+  var overall=scored.length?Math.round(scored.reduce(function(a,r){return a+r.pct;},0)/scored.length*100):null;
+  var sorted=scored.slice().sort(function(a,b){return b.pct-a.pct;});
+  var best=sorted.filter(function(r){return r.pct>=0.7;}).slice(0,3),work=sorted.slice().reverse().filter(function(r){return r.pct<0.7;}).slice(0,3);
+  var anyLog=rows.some(function(r){return r.done>0;});
+  var h='<section class="card" style="gap:10px">'+seg+'<div class="row between" style="flex-wrap:nowrap"><button class="btn outline icon" data-gmon="-1" aria-label="Previous month">'+I.left+'</button><div style="text-align:center"><p class="small muted">'+(isCur?"This month so far":"Monthly review")+'</p><h2>'+monthName(y,m,true)+'</h2></div><button class="btn outline icon" data-gmon="1" aria-label="Next month"'+(isCur?" disabled":"")+'>'+I.chev+'</button></div></section>';
+  if(!anyLog){h+='<section class="card"><h3>Nothing logged in '+monthName(y,m,true)+(isCur?" yet":"")+'</h3><p class="small muted">Tick your goals each day on the Log screen or the Today card. Your review fills in as you go.</p><button class="btn" data-gmode="log">Log today</button></section>';}
+  else{
+    h+='<section class="card"><div class="row between"><h3>Overall</h3><span class="badge '+statusOf(overall/100).c+'">'+statusOf(overall/100).t+'</span></div><div class="row" style="align-items:baseline;gap:8px"><span class="big">'+overall+'%</span><span class="muted small">of your targets'+(isCur?" so far":"")+'</span></div>';
+    var prevScored=prev.filter(function(r){return r.pct!==null;}),prevOverall=prevScored.length&&prev.some(function(r){return r.done>0;})?Math.round(prevScored.reduce(function(a,r){return a+r.pct;},0)/prevScored.length*100):null;
+    if(prevOverall!==null){var diff=overall-prevOverall;h+='<p class="small" style="color:var('+(diff>=0?"--success":"--warning")+');font-weight:700">'+(diff===0?"Same as":diff>0?"Up "+diff+" points from":"Down "+(-diff)+" points from")+' '+monthName(py,pm,true)+' ('+prevOverall+'%)</p>';}
+    h+='<div class="sumgrid"><div class="sumbox best"><b class="small">Doing best</b>'+(best.length?'<ul class="small">'+best.map(function(r){return'<li>'+esc(r.g.short)+' · '+Math.round(r.pct*100)+'%</li>';}).join("")+'</ul>':'<p class="small muted">Keep going. Goals at 70% or more show here.</p>')+'</div>'+
+      '<div class="sumbox work"><b class="small">Improve on</b>'+(work.length?'<ul class="small">'+work.map(function(r){return'<li>'+esc(r.g.short)+' · '+Math.round(r.pct*100)+'%</li>';}).join("")+'</ul>':'<p class="small muted">Nothing below 70%. Excellent!</p>')+'</div></div>';
+    if(work.length)h+='<div><b class="small">Ideas for next '+(isCur?"weeks":"month")+'</b><ul class="small" style="margin:4px 0 0;padding-left:18px">'+work.map(function(r){return'<li><b>'+esc(r.g.short)+':</b> '+esc(TIPS[r.g.id])+'</li>';}).join("")+'</ul></div>';
+    h+='</section>';}
+  h+='<section class="card" style="gap:0">'+rows.map(function(r,i){var st=statusOf(r.pct),pr=prev[i],delta=(r.pct!==null&&pr.pct!==null&&pr.done>0)?Math.round((r.pct-pr.pct)*100):null;
+    return'<div class="rv"><div class="row between" style="flex-wrap:nowrap"><b>'+esc(r.g.name)+'</b><span class="badge '+st.c+'">'+st.t+'</span></div>'+
+      '<div class="row between small"><span class="tnum">'+countText(r)+(r.g.id==="evang"&&r.extra?' · '+r.extra+' tracts':'')+'</span><span class="tnum muted">'+(r.pct===null?"":Math.round(r.pct*100)+"%")+(delta?' <span style="color:var('+(delta>0?"--success":"--warning")+')">'+(delta>0?"▲":"▼")+Math.abs(delta)+'</span>':'')+'</span></div>'+
+      '<div class="progress'+(r.pct>=0.9?" ok":"")+'"><i style="width:'+Math.round((r.pct||0)*100)+'%"></i></div>'+
+      '<div class="gdots" aria-hidden="true">'+r.dots.map(function(c){return'<i class="gd '+c+'"></i>';}).join("")+'</div></div>';}).join("")+'</section>';
+  h+='<div class="legend"><span><i style="background:var(--success)"></i>Done</span><span><i style="background:color-mix(in srgb,var(--success) 45%,var(--muted))"></i>Part (prayer)</span><span><i style="background:var(--muted)"></i>Not done</span><span><i style="box-shadow:inset 0 0 0 1px var(--border)"></i>Before you started</span></div>';
+  v.innerHTML=h;
+  if(!isCur)S.reviewSeen=y+"-"+m,save();
+  v.onclick=function(e){var b=e.target.closest("button");if(!b)return;
+    if(b.dataset.gmode){GV.mode=b.dataset.gmode;vGoals(v);window.scrollTo(0,0);}
+    else if(b.dataset.gmon){var nm=m+(+b.dataset.gmon),ny=y;if(nm<0){nm=11;ny--;}if(nm>11){nm=0;ny++;}GV.ym=[ny,nm];vGoals(v);window.scrollTo(0,0);}};
+}
+/* Today card for the spiritual plan, and a banner when last month's review is ready */
+function goalsTodayCard(){var t=todayD(),n=dailyDoneCount(t);
+  var h='';
+  var lm=t.getMonth()===0?[t.getFullYear()-1,11]:[t.getFullYear(),t.getMonth()-1],lmKey=lm[0]+"-"+lm[1];
+  if(t.getDate()<=10&&S.reviewSeen!==lmKey&&GOALS.some(function(g){return goalMonth(g,lm[0],lm[1]).done>0;}))
+    h+='<div class="alert info"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg><div class="grow"><b>Your '+monthName(lm[0],lm[1],true)+' review is ready</b><p class="small">See what you did most and what to improve.</p><div class="row" style="margin-top:8px"><button class="btn sm" data-review="'+lm[0]+'-'+lm[1]+'">See my review</button></div></div></div>';
+  h+='<section class="card"><div class="card-head"><div><p class="small muted">Spiritual plan</p><h2>Today’s goals</h2></div><span class="badge'+(n===GOALS.length?" ok":"")+' tnum">'+n+'/'+GOALS.length+'</span></div><div>'+GOALS.map(function(g){return goalRow(g,t,true);}).join("")+'</div><button class="btn outline block" data-ggo="goals">Open my spiritual plan</button></section>';
+  return h;}
+function goalsTodayClick(b){
+  if(b.dataset.gtog){toggleGoal(b.dataset.gtog,keyOf(todayD()));render();if(dailyDoneCount(todayD())===GOALS.length)toast("Every goal done today. Well done!");return true;}
+  if(b.dataset.review){var p=b.dataset.review.split("-");GV.mode="review";GV.ym=[+p[0],+p[1]];go("goals");return true;}
+  if(b.dataset.ggo){var w=b.dataset.ggo;
+    if(w==="read"){var d=clampDay(dayIndex()),cc=chaptersFor(d);if(!cc.length){toast("Your reading plan starts "+fmt(parseD(S.start),{month:"short",day:"numeric"}));return true;}var nx=cc.find(function(x){return !isRead(d,x);});R={mode:"plan",day:d,pos:Math.max(0,cc.indexOf(nx))};go("read");}
+    else if(w==="praise"){PF.mode="day";PF.day=null;go("praise");}
+    else{GV.mode="log";GV.date=null;go("goals");}
+    return true;}
+  return false;}
 
 /* ---------- PLAN ---------- */
 function vPlan(v){
