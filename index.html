@@ -273,7 +273,7 @@ function refName(g){var r=refOf(g);return BOOKS[r.b]+" "+(r.c+1);}
 
 /* ---------- storage ---------- */
 var KEY="throughbible:v2";
-var defaults={chosen:false,plan:4,start:"2027-01-01",version:"kjv",theme:"system",textSize:20,read:{},game:{},prayed:{},praiseStart:null,pset:null,praiseLog:[],log:{},reviewSeen:null,goalsStart:null,remind:"20:00",reminders:null,notify:false,last:{b:0,c:0}};
+var defaults={chosen:false,plan:4,start:"2027-01-01",version:"kjv",theme:"system",textSize:20,read:{},game:{},prayed:{},praiseStart:null,pset:null,praiseLog:[],log:{},reviewSeen:null,goalsStart:null,goals:null,topics:null,remind:"20:00",reminders:null,notify:false,last:{b:0,c:0}};
 var SLOTS=[{id:"morning",name:"Morning",def:"07:00"},{id:"afternoon",name:"Afternoon",def:"13:00"},{id:"evening",name:"Evening",def:"20:00"}];
 var S=load();
 function load(){var o=null;
@@ -590,112 +590,130 @@ function topPraise(){var hb=headerBottom(),vs=document.querySelectorAll("[data-p
 function scrollToPraise(a){if(a===-1||a===undefined)return;var el=document.querySelector('[data-pv="'+a+'"]');if(el)window.scrollBy(0,el.getBoundingClientRect().top-headerBottom()-6);}
 
 /* ---------- SPIRITUAL PLAN ----------
-   Eight goals. Two fill in by themselves from the app (Bible reading, praise Psalms); the rest are logged by hand.
-   Logs live in S.log by date: {"2027-01-05":{qt:1,study:1,studyNote:"Grace",evang:1,tracts:20,fast:1,give:1,giveNote:"",pray:2}}
+   Goals live in S.goals and can be added, edited, removed (hidden, history kept) and restored.
+   Two built-in goals fill in by themselves from the app (Bible reading, praise Psalms).
+   Logs live in S.log by date: {"2027-01-05":{qt:1,study:1,studyTopics:["acts"],studyNote:"",evang:1,tracts:20,fast:1,give:1,pray:2,c1ab:1}}
    pray: 2 = full night (1:00–4:30 am), 1 = part of it. */
-var GOALS=[
+var DEF_GOALS=[
   {id:"read",name:"Read through the Bible",freq:"daily",auto:true,short:"Bible reading"},
   {id:"praise",name:"10 praise Psalms",freq:"daily",auto:true,short:"Praise Psalms"},
   {id:"qt",name:"Morning quiet time",freq:"daily",short:"Quiet time"},
-  {id:"study",name:"Bible topical study",freq:"daily",short:"Topical study",note:"Topic (optional)"},
+  {id:"study",name:"Bible topical study",freq:"daily",short:"Topical study",note:"Notes (optional)"},
   {id:"evang",name:"Evangelism",freq:"weekly",target:1,short:"Evangelism"},
   {id:"fast",name:"Fasting",freq:"monthly",target:5,ideal:7,short:"Fasting"},
   {id:"give",name:"Give to someone",freq:"monthly",target:1,short:"Giving",note:"Who or what (optional)"},
   {id:"pray",name:"Midnight prayer",freq:"daily",short:"Midnight prayer",sub:"1:00 – 4:30 am"}];
-var GMAP={};GOALS.forEach(function(g){GMAP[g.id]=g;});
+var DEF_TOPICS=[{id:"prayer",name:"Study of prayer"},{id:"history",name:"History of Christianity"},{id:"acts",name:"Book of Acts"},{id:"gospels",name:"The Gospels"}];
 var TIPS={
   read:"Read at the same time each day, and use the catch-up button on Today when you fall behind.",
   praise:"Pray a few Psalms at a time through the day. The set waits for you until it is finished.",
   qt:"Prepare the night before: Bible, notebook and a quiet spot, and keep your phone away until you are done.",
   study:"Set a fixed daily study time, and choose your next topic before you finish the current one.",
-  evang:"Fix one day each week for evangelism, and keep a few tracts in your bag every day.",
+  evang:"Fix a day each week for evangelism, and keep a few tracts in your bag every day.",
   fast:"Mark your fasting days at the start of the month so they are planned, not left to chance.",
   give:"Decide early in the month who you will bless, and set the gift aside.",
   pray:"Sleep early, set an alarm for 12:50 am, and prepare a prayer list before bed."};
-var GV={mode:"log",date:null,ym:null};
+function ensureGoals(){
+  if(!Array.isArray(S.goals))S.goals=DEF_GOALS.map(function(g){return Object.assign({},g);});
+  if(!Array.isArray(S.topics))S.topics=DEF_TOPICS.map(function(t){return Object.assign({},t);});}
+function GL(){ensureGoals();return S.goals.filter(function(g){return !g.off;});}
+function goalById(id){ensureGoals();return S.goals.find(function(g){return g.id===id;});}
+function topicById(id){ensureGoals();return S.topics.find(function(t){return t.id===id;});}
+function tipFor(g){return TIPS[g.id]||"Pick a fixed time for this goal and add it to your daily routine.";}
+function freqText(g){var n=g.target||1;if(g.freq==="daily")return"Every day";if(g.freq==="weekly")return n===1?"Once a week":n+" times a week";var unit=g.id==="fast"?(n===1&&!g.ideal?" day":" days"):" times";return(n===1&&g.id!=="fast"?"Once a month":n+(g.ideal?"–"+g.ideal:"")+unit+" a month");}
+var GV={mode:"log",date:null,ym:null,edit:null,confirm:null};
 function logFor(k){return(S.log&&S.log[k])||{};}
 function setLog(k,field,val){if(!S.log)S.log={};var o=Object.assign({},S.log[k]||{});
-  if(val===null||val===undefined||val===""||val===0||val===false)delete o[field];else o[field]=val;
+  if(val===null||val===undefined||val===""||val===0||val===false||(Array.isArray(val)&&!val.length))delete o[field];else o[field]=val;
   if(Object.keys(o).length)S.log[k]=o;else delete S.log[k];save();}
 function planDayOf(d){return Math.round((d-parseD(S.start))/864e5);}
-/* 1 done, 0.5 part (midnight prayer), 0 not done, null = does not apply that day (no reading before the plan starts) */
-/* Days before you started tracking don't count against you. */
+/* Days before you started tracking (or before a goal was added) don't count against you. */
 function trackStart(){var tk=keyOf(todayD());if(!S.goalsStart){S.goalsStart=tk;save();}var st=S.goalsStart;Object.keys(S.log||{}).forEach(function(k){if(k<st)st=k;});return st;}
-function goalValue(g,d){var L=logFor(keyOf(d));if(keyOf(d)<trackStart())return null;
+/* 1 done, 0.5 part (midnight prayer), 0 not done, null = does not count that day */
+function goalValue(g,d){var k=keyOf(d),L=logFor(k);if(k<trackStart())return null;if(g.since&&k<g.since&&!L[g.id])return null;
   if(g.id==="read"){var i=planDayOf(d);if(i<0||i>=readDays())return null;return dayDone(i)?1:0;}
-  if(g.id==="praise")return(S.praiseLog||[]).indexOf(keyOf(d))>=0?1:0;
+  if(g.id==="praise")return(S.praiseLog||[]).indexOf(k)>=0?1:0;
   if(g.id==="pray")return L.pray===2?1:L.pray===1?0.5:0;
   return L[g.id]?1:0;}
 function monday(d){var x=new Date(d);var wd=(x.getDay()+6)%7;x.setDate(x.getDate()-wd);return keyOf(x);}
 function monthName(y,m,long){return new Date(y,m,1).toLocaleDateString(undefined,{month:long?"long":"short",year:"numeric"});}
-/* Progress for one goal in one month. For the current month only the days so far count. */
+/* Progress for one goal over a span of days. Weekly goals: each week counts up to its target.
+   Monthly goals: judged on the share of the period tracked, so a part month isn't held to the full target. */
+function goalSpan(g,from,to,periodDays){var t=todayD(),dots=[],done=0,target=0,weeks={},counted=0,extra=0,T=g.target||1,pct=null;
+  for(var d=new Date(from);d<=to;d.setDate(d.getDate()+1)){var dd=new Date(d);
+    if(dd>t){dots.push("fut");continue;}
+    var v=goalValue(g,dd);dots.push(v===null?"na":v===1?"on":v>0?"half":"");
+    if(v===null)continue;counted++;
+    if(g.freq==="daily"){target++;done+=v;}else if(g.freq==="weekly"){var wk=monday(dd);weeks[wk]=(weeks[wk]||0)+v;}else done+=v;
+    if(g.id==="evang")extra+=(+logFor(keyOf(dd)).tracts||0);}
+  if(g.freq==="weekly"){var cw=monday(t),ks=Object.keys(weeks).filter(function(k){return !(k===cw&&weeks[k]<T);});target=ks.length;done=ks.filter(function(k){return weeks[k]>=T;}).length;
+    if(target)pct=ks.reduce(function(a,k){return a+Math.min(1,weeks[k]/T);},0)/target;}
+  else if(g.freq==="monthly"){target=T;if(counted>0)pct=Math.min(1,done/(T*counted/periodDays));}
+  else if(target>0)pct=Math.min(1,done/target);
+  return{g:g,done:done,target:target,pct:pct,dots:dots,extra:extra,counted:counted};}
 function goalMonth(g,y,m){var days=new Date(y,m+1,0).getDate(),t=todayD(),last;
   if(y>t.getFullYear()||(y===t.getFullYear()&&m>t.getMonth()))last=0;else if(y===t.getFullYear()&&m===t.getMonth())last=t.getDate();else last=days;
-  var dots=[],done=0,target=0,weeks={},extra=0,counted=0;
-  for(var dd=1;dd<=days;dd++){var d=new Date(y,m,dd);
-    if(dd>last){dots.push("fut");continue;}
-    var v=goalValue(g,d);dots.push(v===null?"na":v===1?"on":v>0?"half":"");
-    if(v===null)continue;counted++;
-    if(g.freq==="daily"){target++;done+=v;}
-    else if(g.freq==="weekly"){var wk=monday(d);if(!(wk in weeks))weeks[wk]=0;weeks[wk]+=v;}
-    else done+=v;
-    if(g.id==="evang")extra+=(+logFor(keyOf(d)).tracts||0);}
-  if(g.freq==="weekly"){var curWk=monday(t),ks=Object.keys(weeks).filter(function(k){return !(k===curWk&&weeks[k]===0);});target=ks.length;done=ks.filter(function(k){return weeks[k]>0;}).length;}
-  var expected=null;
-  /* monthly goals: judged on the share of the month tracked so far, so a part month isn't held to the full target */
-  if(g.freq==="monthly"){target=g.target;expected=g.target*counted/days;}
-  var pct=null;
-  if(g.freq==="monthly"){if(counted>0)pct=Math.min(1,done/expected);}else if(target>0)pct=Math.min(1,done/target);
-  return{g:g,done:done,target:target,pct:pct,dots:dots,last:last,days:days,extra:extra,counted:counted};}
-function statusOf(p){if(p===null)return{t:"Not started",c:""};if(p>=0.9)return{t:"Excellent",c:"ok"};if(p>=0.7)return{t:"Good",c:"ok"};if(p>=0.4)return{t:"Needs work",c:"warn"};return{t:"Needs attention",c:"bad"};}
-function countText(r){var g=r.g,n=Math.round(r.done*10)/10;
-  if(g.freq==="daily")return r.target?n+" of "+r.target+" days":"Starts with your reading plan";
-  if(g.freq==="weekly")return r.target?r.done+" of "+r.target+" week"+(r.target>1?"s":""):"No weeks yet";
-  return n+" of "+g.target+(g.id==="fast"?" days (ideal "+g.ideal+")":" time"+(g.target>1?"s":""))+(r.last&&r.last<r.days?" so far":"")+(r.counted<r.last?" · tracked "+r.counted+" day"+(r.counted===1?"":"s"):"");}
+  var r=goalSpan(g,new Date(y,m,1),new Date(y,m,days),days);r.last=last;r.days=days;return r;}
+function statusOf(p){if(p===null||isNaN(p))return{t:"Not started",c:""};if(p>=0.9)return{t:"Excellent",c:"ok"};if(p>=0.7)return{t:"Good",c:"ok"};if(p>=0.4)return{t:"Needs work",c:"warn"};return{t:"Needs attention",c:"bad"};}
+function countText(r){var g=r.g,n=Math.round(r.done*10)/10,T=g.target||1;
+  if(g.freq==="daily")return r.target?n+" of "+r.target+" days":(g.id==="read"?"Starts with your reading plan":"Nothing to count yet");
+  if(g.freq==="weekly")return r.target?r.done+" of "+r.target+" week"+(r.target>1?"s":"")+" met"+(T>1?" ("+T+"× a week)":""):"No weeks yet";
+  return n+" of "+T+(g.id==="fast"?" days"+(g.ideal?" (ideal "+g.ideal+")":""):" time"+(T>1?"s":""))+(r.last&&r.last<r.days?" so far":"")+(r.counted<r.last?" · tracked "+r.counted+" day"+(r.counted===1?"":"s"):"");}
 
-/* Shared row renderer for the log (big) and the Today card (compact) */
+/* Shared row renderer for the log (full) and the Today card (compact) */
 function goalRow(g,d,compact){var k=keyOf(d),L=logFor(k),v=goalValue(g,d),on=v===1,part=v===0.5,isToday=k===keyOf(todayD());
   var sub=g.sub||"";
   if(g.id==="read"){var i=planDayOf(d);sub=v===null?(i<0?"Your plan starts "+fmt(parseD(S.start),{month:"short",day:"numeric"}):"No reading set for this day"):(on?"Done":"Day "+(i+1)+": "+rangeLabel(chaptersFor(i)))+" · from your reading plan";}
   if(g.id==="praise")sub=on?"Set finished · from Praise":(isToday?"Today’s set: "+curPrayed().length+" of "+praiseSet(praiseToday()).length+" prayed":"Not finished that day");
-  if(!compact&&(g.freq!=="daily")){var r=goalMonth(g,d.getFullYear(),d.getMonth());
-    if(g.freq==="weekly"){var wk=monday(d),any=false;for(var j=0;j<7;j++){var x=parseD(wk);x.setDate(x.getDate()+j);if(goalValue(g,x)>0)any=true;}sub=(any?"Done this week":"Not yet this week")+" · target once a week";}
-    else sub="This month: "+countText(r);}
+  if(g.id==="study"&&(L.studyTopics||[]).length)sub=(L.studyTopics||[]).map(function(id){var t=topicById(id);return t?t.name:"";}).filter(Boolean).join(", ");
+  if(!compact&&g.freq!=="daily"){var T=g.target||1;
+    if(g.freq==="weekly"){var wk=monday(d),c=0;for(var j=0;j<7;j++){var x=parseD(wk);x.setDate(x.getDate()+j);if(goalValue(g,x)>0)c++;}sub=(T===1?(c?"Done this week":"Not yet this week"):c+" of "+T+" this week")+" · "+freqText(g).toLowerCase();}
+    else sub="This month: "+countText(goalMonth(g,d.getFullYear(),d.getMonth()));}
   var btn=g.auto?'<span class="gcheck auto" aria-pressed="'+on+'" aria-label="'+(on?"Done":"Not done")+', fills in by itself">'+I.check+'</span>'
     :g.id==="pray"?'<button class="gcheck" data-gtog="pray" aria-pressed="'+(on||part)+'" aria-label="Midnight prayer: '+(on?"full night":part?"part":"not yet")+'"'+(part?' style="background:color-mix(in srgb,var(--success) 50%,var(--card));border-color:var(--success);color:#fff"':'')+'>'+I.check+'</button>'
     :'<button class="gcheck" data-gtog="'+g.id+'" aria-pressed="'+on+'" aria-label="'+esc(g.name)+(on?", done":", not done")+'">'+I.check+'</button>';
-  var go=compact&&(g.auto||g.id==="pray")?'<button class="btn ghost icon" data-ggo="'+g.id+'" aria-label="Open '+esc(g.short)+'">'+I.chev+'</button>':'';
-  var h='<div class="goal"><div class="gtop">'+btn+'<div class="gname"><b>'+esc(compact?g.short:g.name)+'</b><span>'+esc(sub)+'</span></div>'+go+'</div>';
+  var go=compact&&(g.auto||g.id==="pray"||g.id==="study")?'<button class="btn ghost icon" data-ggo="'+g.id+'" aria-label="Open '+esc(g.short||g.name)+'">'+I.chev+'</button>':'';
+  var h='<div class="goal"><div class="gtop">'+btn+'<div class="gname"><b>'+esc(compact?(g.short||g.name):g.name)+'</b>'+(sub?'<span>'+esc(sub)+'</span>':'')+'</div>'+go+'</div>';
   if(!compact){
     if(g.id==="pray")h+='<div class="seg" role="group" aria-label="Midnight prayer" style="align-self:flex-start">'+[[0,"Not yet"],[1,"Part"],[2,"Full 1:00–4:30"]].map(function(o){return'<button data-gpray="'+o[0]+'" aria-pressed="'+((L.pray||0)===o[0])+'">'+o[1]+'</button>';}).join("")+'</div>';
+    if(g.id==="study"){var open=S.topics.filter(function(t){return !t.done||(L.studyTopics||[]).indexOf(t.id)>=0;});
+      h+='<div style="display:flex;flex-direction:column;gap:6px"><span class="small">Which topic did you study? Tap one or more.</span><div class="pfilters" role="group" aria-label="Topics studied">'+open.map(function(t){return'<button class="chip" data-gtopic="'+t.id+'" aria-pressed="'+((L.studyTopics||[]).indexOf(t.id)>=0)+'">'+esc(t.name)+'</button>';}).join("")+'<button class="chip" data-gmode="manage" aria-label="Add or edit topics">+ Topic</button></div></div>';}
     if(g.id==="evang"&&on)h+='<div style="display:flex;flex-direction:column;gap:6px"><span class="small">Gospel tracts printed or shared today</span><span class="stepper"><button class="btn sm outline" data-gtract="-5" aria-label="5 fewer">−5</button><button class="btn sm outline icon" data-gtract="-1" aria-label="1 fewer">−</button><output aria-live="polite">'+(L.tracts||0)+'</output><button class="btn sm outline icon" data-gtract="1" aria-label="1 more">+</button><button class="btn sm outline" data-gtract="5" aria-label="5 more">+5</button></span></div>';
     if(g.note&&on)h+='<input class="input" id="gnote-'+g.id+'" data-gnote="'+g.id+'" placeholder="'+esc(g.note)+'" value="'+esc(L[g.id+"Note"]||"")+'" maxlength="120">';}
   return h+'</div>';}
-function toggleGoal(g,k){var L=logFor(k);if(g==="pray")setLog(k,"pray",L.pray?0:2);else{setLog(k,g,L[g]?0:1);if(L[g]){setLog(k,g+"Note","");if(g==="evang")setLog(k,"tracts",0);}}}
-function dailyDoneCount(d){var n=0;GOALS.forEach(function(g){if(goalValue(g,d)===1)n++;});return n;}
+function toggleGoal(g,k){var L=logFor(k);if(g==="pray")setLog(k,"pray",L.pray?0:2);else{setLog(k,g,L[g]?0:1);if(L[g]){setLog(k,g+"Note","");if(g==="evang")setLog(k,"tracts",0);if(g==="study")setLog(k,"studyTopics",[]);}}}
+/* picking a topic also ticks the study goal; unticking topics leaves the tick for you to change */
+function toggleTopic(id,k){var L=logFor(k),a=(L.studyTopics||[]).slice(),i=a.indexOf(id);if(i<0)a.push(id);else a.splice(i,1);setLog(k,"studyTopics",a);if(a.length)setLog(k,"study",1);}
+function dailyDoneCount(d){var n=0;GL().forEach(function(g){if(goalValue(g,d)===1)n++;});return n;}
+function goalsSeg(){return'<div class="seg" role="group" aria-label="Show">'+[["log","Log"],["review","Review"],["stats","Analytics"]].map(function(x){return'<button data-gmode="'+x[0]+'" aria-pressed="'+(GV.mode===x[0])+'">'+x[1]+'</button>';}).join("")+'</div>';}
 
 function vGoals(v){
-  var t=todayD();if(!GV.ym)GV.ym=[t.getFullYear(),t.getMonth()];
-  var seg='<div class="seg" role="group" aria-label="Show"><button data-gmode="log" aria-pressed="'+(GV.mode==="log")+'">Log</button><button data-gmode="review" aria-pressed="'+(GV.mode==="review")+'">Monthly review</button></div>';
+  ensureGoals();var t=todayD();if(!GV.ym)GV.ym=[t.getFullYear(),t.getMonth()];
+  var common=function(e){var b=e.target.closest("button");if(!b)return null;if(b.dataset.gmode){GV.mode=b.dataset.gmode;GV.edit=null;GV.confirm=null;vGoals(v);window.scrollTo(0,0);return null;}return b;};
+  if(GV.mode==="manage")return vManage(v,common);
+  if(GV.mode==="stats")return vStats(v,common);
+  var seg=goalsSeg();
   if(GV.mode==="log"){
     var d=GV.date?parseD(GV.date):t,k=keyOf(d),isToday=k===keyOf(t);
     var h='<section class="card" style="gap:10px">'+seg+'<div class="row between" style="flex-wrap:nowrap"><button class="btn outline icon" data-gday="-1" aria-label="Previous day">'+I.left+'</button><div style="text-align:center;min-width:0"><p class="small muted">'+(isToday?"Today":"Logging an earlier day")+'</p><h2>'+fmt(d,{weekday:"long",month:"long",day:"numeric"})+'</h2></div><button class="btn outline icon" data-gday="1" aria-label="Next day"'+(isToday?" disabled":"")+'>'+I.chev+'</button></div>'+
       (isToday?'':'<div class="row between"><p class="small muted">Forgot to log? You can fill in earlier days here.</p><button class="btn sm outline" data-gday="0">Back to today</button></div>')+'</section>';
-    h+='<section class="card" style="gap:0">'+GOALS.map(function(g){return goalRow(g,d,false);}).join("")+'</section>';
+    var list=GL();
+    h+=list.length?'<section class="card" style="gap:0">'+list.map(function(g){return goalRow(g,d,false);}).join("")+'</section>':'<section class="card"><p class="muted">You have no goals right now.</p></section>';
+    h+='<button class="btn outline block" data-gmode="manage">Add, remove or change goals</button>';
     h+='<p class="small muted" style="text-align:center">Bible reading and praise Psalms tick themselves from the Today and Praise screens.</p>';
     v.innerHTML=h;
-    v.onclick=function(e){var b=e.target.closest("button");if(!b)return;
-      if(b.dataset.gmode){GV.mode=b.dataset.gmode;vGoals(v);window.scrollTo(0,0);}
-      else if(b.dataset.gday!==undefined){var st=+b.dataset.gday;if(st===0)GV.date=null;else{var nd=new Date(d);nd.setDate(nd.getDate()+st);GV.date=keyOf(nd)>=keyOf(t)?null:keyOf(nd);}vGoals(v);}
-      else if(b.dataset.gtog){var y=window.scrollY;toggleGoal(b.dataset.gtog,k);vGoals(v);window.scrollTo(0,y);if(dailyDoneCount(d)===GOALS.length)toast("Every goal done today. Well done!");}
-      else if(b.dataset.gpray!==undefined){var y2=window.scrollY;setLog(k,"pray",+b.dataset.gpray);vGoals(v);window.scrollTo(0,y2);}
+    v.onclick=function(e){var b=common(e);if(!b)return;var y=window.scrollY;
+      if(b.dataset.gday!==undefined){var st=+b.dataset.gday;if(st===0)GV.date=null;else{var nd=new Date(d);nd.setDate(nd.getDate()+st);GV.date=keyOf(nd)>=keyOf(t)?null:keyOf(nd);}vGoals(v);}
+      else if(b.dataset.gtog){toggleGoal(b.dataset.gtog,k);vGoals(v);window.scrollTo(0,y);if(dailyDoneCount(d)===GL().length)toast("Every goal done today. Well done!");}
+      else if(b.dataset.gtopic){toggleTopic(b.dataset.gtopic,k);vGoals(v);window.scrollTo(0,y);}
+      else if(b.dataset.gpray!==undefined){setLog(k,"pray",+b.dataset.gpray);vGoals(v);window.scrollTo(0,y);}
       else if(b.dataset.gtract){var n=Math.max(0,(+logFor(k).tracts||0)+(+b.dataset.gtract));setLog(k,"tracts",n);var o=b.parentNode.querySelector("output");if(o)o.textContent=n;}};
     v.onchange=function(e){var el=e.target;if(el.dataset.gnote){setLog(k,el.dataset.gnote+"Note",el.value.trim());toast("Saved");}};
     return;}
   // ---------- monthly review ----------
-  var y=GV.ym[0],m=GV.ym[1],isCur=y===t.getFullYear()&&m===t.getMonth();
-  var rows=GOALS.map(function(g){return goalMonth(g,y,m);});
-  var py=m===0?y-1:y,pm=m===0?11:m-1,prev=GOALS.map(function(g){return goalMonth(g,py,pm);});
+  var GS=GL(),y=GV.ym[0],m=GV.ym[1],isCur=y===t.getFullYear()&&m===t.getMonth();
+  var rows=GS.map(function(g){return goalMonth(g,y,m);});
+  var py=m===0?y-1:y,pm=m===0?11:m-1,prev=GS.map(function(g){return goalMonth(g,py,pm);});
   var scored=rows.filter(function(r){return r.pct!==null;});
   var overall=scored.length?Math.round(scored.reduce(function(a,r){return a+r.pct;},0)/scored.length*100):null;
   var sorted=scored.slice().sort(function(a,b){return b.pct-a.pct;});
@@ -707,9 +725,11 @@ function vGoals(v){
     h+='<section class="card"><div class="row between"><h3>Overall</h3><span class="badge '+statusOf(overall/100).c+'">'+statusOf(overall/100).t+'</span></div><div class="row" style="align-items:baseline;gap:8px"><span class="big">'+overall+'%</span><span class="muted small">of your targets'+(isCur?" so far":"")+'</span></div>';
     var prevScored=prev.filter(function(r){return r.pct!==null;}),prevOverall=prevScored.length&&prev.some(function(r){return r.done>0;})?Math.round(prevScored.reduce(function(a,r){return a+r.pct;},0)/prevScored.length*100):null;
     if(prevOverall!==null){var diff=overall-prevOverall;h+='<p class="small" style="color:var('+(diff>=0?"--success":"--warning")+');font-weight:700">'+(diff===0?"Same as":diff>0?"Up "+diff+" points from":"Down "+(-diff)+" points from")+' '+monthName(py,pm,true)+' ('+prevOverall+'%)</p>';}
-    h+='<div class="sumgrid"><div class="sumbox best"><b class="small">Doing best</b>'+(best.length?'<ul class="small">'+best.map(function(r){return'<li>'+esc(r.g.short)+' · '+Math.round(r.pct*100)+'%</li>';}).join("")+'</ul>':'<p class="small muted">Keep going. Goals at 70% or more show here.</p>')+'</div>'+
-      '<div class="sumbox work"><b class="small">Improve on</b>'+(work.length?'<ul class="small">'+work.map(function(r){return'<li>'+esc(r.g.short)+' · '+Math.round(r.pct*100)+'%</li>';}).join("")+'</ul>':'<p class="small muted">Nothing below 70%. Excellent!</p>')+'</div></div>';
-    if(work.length)h+='<div><b class="small">Ideas for next '+(isCur?"weeks":"month")+'</b><ul class="small" style="margin:4px 0 0;padding-left:18px">'+work.map(function(r){return'<li><b>'+esc(r.g.short)+':</b> '+esc(TIPS[r.g.id])+'</li>';}).join("")+'</ul></div>';
+    h+='<div class="sumgrid"><div class="sumbox best"><b class="small">Doing best</b>'+(best.length?'<ul class="small">'+best.map(function(r){return'<li>'+esc(r.g.short||r.g.name)+' · '+Math.round(r.pct*100)+'%</li>';}).join("")+'</ul>':'<p class="small muted">Keep going. Goals at 70% or more show here.</p>')+'</div>'+
+      '<div class="sumbox work"><b class="small">Improve on</b>'+(work.length?'<ul class="small">'+work.map(function(r){return'<li>'+esc(r.g.short||r.g.name)+' · '+Math.round(r.pct*100)+'%</li>';}).join("")+'</ul>':'<p class="small muted">Nothing below 70%. Excellent!</p>')+'</div></div>';
+    if(work.length)h+='<div><b class="small">Ideas for next '+(isCur?"weeks":"month")+'</b><ul class="small" style="margin:4px 0 0;padding-left:18px">'+work.map(function(r){return'<li><b>'+esc(r.g.short||r.g.name)+':</b> '+esc(tipFor(r.g))+'</li>';}).join("")+'</ul></div>';
+    var tc=topicCounts(new Date(y,m,1),new Date(y,m,new Date(y,m+1,0).getDate()));
+    if(tc.some(function(x){return x.n>0;}))h+='<div><b class="small">Topics studied</b><p class="small">'+tc.filter(function(x){return x.n>0;}).map(function(x){return esc(x.t.name)+' · '+x.n+' day'+(x.n>1?"s":"");}).join("<br>")+'</p></div>';
     h+='</section>';}
   h+='<section class="card" style="gap:0">'+rows.map(function(r,i){var st=statusOf(r.pct),pr=prev[i],delta=(r.pct!==null&&pr.pct!==null&&pr.done>0)?Math.round((r.pct-pr.pct)*100):null;
     return'<div class="rv"><div class="row between" style="flex-wrap:nowrap"><b>'+esc(r.g.name)+'</b><span class="badge '+st.c+'">'+st.t+'</span></div>'+
@@ -718,21 +738,132 @@ function vGoals(v){
       '<div class="gdots" aria-hidden="true">'+r.dots.map(function(c){return'<i class="gd '+c+'"></i>';}).join("")+'</div></div>';}).join("")+'</section>';
   h+='<div class="legend"><span><i style="background:var(--success)"></i>Done</span><span><i style="background:color-mix(in srgb,var(--success) 45%,var(--muted))"></i>Part (prayer)</span><span><i style="background:var(--muted)"></i>Not done</span><span><i style="box-shadow:inset 0 0 0 1px var(--border)"></i>Before you started</span></div>';
   v.innerHTML=h;
-  if(!isCur)S.reviewSeen=y+"-"+m,save();
-  v.onclick=function(e){var b=e.target.closest("button");if(!b)return;
-    if(b.dataset.gmode){GV.mode=b.dataset.gmode;vGoals(v);window.scrollTo(0,0);}
-    else if(b.dataset.gmon){var nm=m+(+b.dataset.gmon),ny=y;if(nm<0){nm=11;ny--;}if(nm>11){nm=0;ny++;}GV.ym=[ny,nm];vGoals(v);window.scrollTo(0,0);}};
+  if(!isCur){S.reviewSeen=y+"-"+m;save();}
+  v.onclick=function(e){var b=common(e);if(!b)return;
+    if(b.dataset.gmon){var nm=m+(+b.dataset.gmon),ny=y;if(nm<0){nm=11;ny--;}if(nm>11){nm=0;ny++;}GV.ym=[ny,nm];vGoals(v);window.scrollTo(0,0);}};
+  v.onchange=null;
 }
+
+/* ---------- manage goals and topics ---------- */
+function goalForm(g){var f=g||{name:"",freq:"daily",target:1};var id=g?g.id:"new";
+  return'<div class="card" style="gap:10px;background:var(--muted);border:0"><div class="field"><label for="gf-name-'+id+'">Goal name</label><input class="input" id="gf-name-'+id+'" value="'+esc(f.name)+'" maxlength="60" placeholder="For example: Memorise a verse"></div>'+
+    '<div class="row" style="flex-wrap:nowrap;gap:10px"><div class="field grow"><label for="gf-freq-'+id+'">How often</label><select class="input" id="gf-freq-'+id+'"><option value="daily"'+(f.freq==="daily"?" selected":"")+'>Every day</option><option value="weekly"'+(f.freq==="weekly"?" selected":"")+'>Times a week</option><option value="monthly"'+(f.freq==="monthly"?" selected":"")+'>Times a month</option></select></div>'+
+    '<div class="field" style="width:96px"><label for="gf-n-'+id+'">How many</label><input class="input" type="number" min="1" max="31" inputmode="numeric" id="gf-n-'+id+'" value="'+(f.target||1)+'"></div></div>'+
+    '<p class="small muted">"How many" is used for weekly and monthly goals.</p>'+
+    '<div class="row"><button class="btn" data-gsave="'+id+'">'+(g?"Save changes":"Add goal")+'</button><button class="btn outline" data-gcancel>Cancel</button></div></div>';}
+function vManage(v,common){
+  ensureGoals();var active=S.goals.filter(function(g){return !g.off;}),removed=S.goals.filter(function(g){return g.off;});
+  var h='<section class="card" style="gap:8px"><div class="row" style="flex-wrap:nowrap"><button class="btn outline icon" data-gmode="log" aria-label="Back">'+I.left+'</button><h2 class="grow">Manage goals</h2></div><p class="small muted">Removing a goal hides it but keeps its history, so you can bring it back any time.</p></section>';
+  h+='<section class="card" style="gap:0">'+active.map(function(g){
+    if(GV.edit===g.id)return'<div class="rv">'+goalForm(g)+'</div>';
+    var row='<div class="rv"><div class="row" style="flex-wrap:nowrap"><div class="grow"><b>'+esc(g.name)+'</b><p class="small muted">'+freqText(g)+(g.auto?" · fills in by itself":"")+'</p></div>'+
+      (g.auto?'':'<button class="btn sm outline" data-gedit="'+g.id+'">Edit</button>')+'<button class="btn sm outline" data-gdel="'+g.id+'" style="color:var(--destructive)">Remove</button></div>';
+    if(GV.confirm===g.id)row+='<div class="alert warn small"><div class="grow">Remove <b>'+esc(g.name)+'</b>? Its history is kept and you can restore it later.<div class="row" style="margin-top:8px"><button class="btn sm" style="background:var(--destructive);color:#fff" data-gdelok="'+g.id+'">Remove</button><button class="btn sm outline" data-gcancel>Cancel</button></div></div></div>';
+    return row+'</div>';}).join("")+(active.length?'':'<p class="muted">No goals yet.</p>')+'</section>';
+  h+=GV.edit==="new"?goalForm(null):'<button class="btn block" data-gedit="new">+ Add a new goal</button>';
+  if(removed.length)h+='<section class="card" style="gap:0"><h3 style="padding-bottom:8px">Removed goals</h3>'+removed.map(function(g){return'<div class="rv"><div class="row" style="flex-wrap:nowrap"><div class="grow"><b>'+esc(g.name)+'</b><p class="small muted">'+freqText(g)+'</p></div><button class="btn sm outline" data-grestore="'+g.id+'">Restore</button></div></div>';}).join("")+'</section>';
+  // topics
+  var tc=topicCounts(null,null);
+  h+='<section class="card" style="gap:0"><h3>Topical study topics</h3><p class="small muted" style="padding-bottom:8px">Tick a topic as finished when you complete it. Finished topics stay in your analytics.</p>'+
+    tc.map(function(x){var t=x.t;return'<div class="rv"><div class="row" style="flex-wrap:nowrap"><button class="gcheck" data-tdone="'+t.id+'" aria-pressed="'+(!!t.done)+'" aria-label="'+esc(t.name)+(t.done?", finished":", not finished")+'">'+I.check+'</button><div class="grow"><b>'+esc(t.name)+'</b><p class="small muted">'+(x.n?x.n+" session"+(x.n>1?"s":"")+" · last "+fmt(parseD(x.last),{month:"short",day:"numeric"}):"Not studied yet")+(t.done?" · finished":"")+'</p></div><button class="btn sm outline" data-tdel="'+t.id+'" aria-label="Remove '+esc(t.name)+'">Remove</button></div>'+
+      (GV.confirm==="t:"+t.id?'<div class="alert warn small"><div class="grow">Remove the topic <b>'+esc(t.name)+'</b>? Days you logged keep their history.<div class="row" style="margin-top:8px"><button class="btn sm" style="background:var(--destructive);color:#fff" data-tdelok="'+t.id+'">Remove</button><button class="btn sm outline" data-gcancel>Cancel</button></div></div></div>':'')+'</div>';}).join("")+
+    '<div class="rv"><label class="small" for="newTopic" style="font-weight:700">Add a topic</label><div class="row" style="flex-wrap:nowrap"><input class="input grow" id="newTopic" maxlength="50" placeholder="For example: The Holy Spirit"><button class="btn" data-taddtopic>Add</button></div></div></section>';
+  v.innerHTML=h;
+  v.onclick=function(e){var b=common(e);if(!b)return;var y=window.scrollY;
+    function redraw(){vManage(v,common);window.scrollTo(0,y);}
+    if(b.dataset.gedit){GV.edit=b.dataset.gedit;GV.confirm=null;redraw();var f=document.getElementById("gf-name-"+b.dataset.gedit);if(f)f.focus();}
+    else if(b.hasAttribute("data-gcancel")){GV.edit=null;GV.confirm=null;redraw();}
+    else if(b.dataset.gsave){var id=b.dataset.gsave,name=$("#gf-name-"+id).value.trim(),freq=$("#gf-freq-"+id).value,n=Math.max(1,Math.min(31,parseInt($("#gf-n-"+id).value,10)||1));
+      if(!name){toast("Give the goal a name first");return;}
+      if(id==="new"){S.goals.push({id:"c"+Date.now().toString(36),name:name,short:name.length>18?name.slice(0,17)+"…":name,freq:freq,target:freq==="daily"?1:n,custom:true,since:keyOf(todayD())});toast("Goal added");}
+      else{var g=goalById(id);if(g.name!==name)g.short=name.length>18?name.slice(0,17)+"…":name;g.name=name;g.freq=freq;g.target=freq==="daily"?1:n;if(g.ideal&&g.target>=g.ideal)delete g.ideal;toast("Goal updated");}
+      save();GV.edit=null;redraw();}
+    else if(b.dataset.gdel){GV.confirm=b.dataset.gdel;GV.edit=null;redraw();}
+    else if(b.dataset.gdelok){var g2=goalById(b.dataset.gdelok);g2.off=true;GV.confirm=null;save();toast("Removed "+g2.name);redraw();}
+    else if(b.dataset.grestore){var g3=goalById(b.dataset.grestore);delete g3.off;save();toast("Restored "+g3.name);redraw();}
+    else if(b.dataset.tdone){var t=topicById(b.dataset.tdone);t.done=!t.done;save();if(t.done)toast("Well done! "+t.name+" finished.");redraw();}
+    else if(b.dataset.tdel){GV.confirm="t:"+b.dataset.tdel;redraw();}
+    else if(b.dataset.tdelok){S.topics=S.topics.filter(function(x){return x.id!==b.dataset.tdelok;});GV.confirm=null;save();redraw();}
+    else if(b.hasAttribute("data-taddtopic")){var nm=$("#newTopic").value.trim();if(!nm){toast("Type a topic name first");return;}S.topics.push({id:"t"+Date.now().toString(36),name:nm});save();toast("Topic added");redraw();}};
+  v.onchange=null;
+  v.onkeydown=function(e){if(e.target.id==="newTopic"&&e.key==="Enter"){e.preventDefault();var b=v.querySelector("[data-taddtopic]");if(b)b.click();}};
+}
+/* sessions per topic between two dates (null = all time) */
+function topicCounts(from,to){ensureGoals();var fk=from?keyOf(from):"",tk=to?keyOf(to):"9999";var map={};S.topics.forEach(function(t){map[t.id]={t:t,n:0,last:null};});
+  Object.keys(S.log||{}).forEach(function(k){if(k<fk||k>tk)return;(S.log[k].studyTopics||[]).forEach(function(id){if(map[id]){map[id].n++;if(!map[id].last||k>map[id].last)map[id].last=k;}});});
+  return S.topics.map(function(t){return map[t.id];});}
+
+/* ---------- analytics ---------- */
+function svgBars(items,opts){/* items: [{label,value}], value 0..max */
+  var n=items.length,W=320,H=150,top=18,bot=26,left=4,bw=(W-left*2)/n,max=opts.max||Math.max(1,Math.max.apply(null,items.map(function(x){return x.value;})));
+  var s='<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="'+esc(opts.label)+'" style="display:block">';
+  [0,0.5,1].forEach(function(f){var yy=top+(H-top-bot)*(1-f);s+='<line x1="0" x2="'+W+'" y1="'+yy+'" y2="'+yy+'" style="stroke:var(--border)" stroke-width="1"/>';});
+  items.forEach(function(it,i){var h=(H-top-bot)*Math.min(1,it.value/max),x=left+i*bw+bw*0.18,w=bw*0.64,yy=H-bot-h;
+    s+='<rect x="'+x+'" y="'+yy+'" width="'+w+'" height="'+Math.max(h,it.value>0?2:0)+'" rx="4" style="fill:'+(i===n-1?'var(--primary)':'color-mix(in srgb,var(--primary) 55%,var(--card))')+'"/>';
+    s+='<text x="'+(x+w/2)+'" y="'+(yy-5)+'" text-anchor="middle" font-size="11" font-weight="700" style="fill:var(--foreground)">'+esc(opts.fmt?opts.fmt(it.value):it.value)+'</text>';
+    s+='<text x="'+(x+w/2)+'" y="'+(H-8)+'" text-anchor="middle" font-size="11" style="fill:var(--muted-foreground)">'+esc(it.label)+'</text>';});
+  return s+'</svg>';}
+function hbars(items,fmtv){/* items: [{label,value,max}] */
+  return'<div style="display:flex;flex-direction:column;gap:10px">'+items.map(function(it){var p=it.max?Math.min(1,it.value/it.max):0;return'<div><div class="row between small"><span>'+esc(it.label)+'</span><span class="tnum muted">'+fmtv(it)+'</span></div><div class="progress'+(p>=0.9?" ok":"")+'" style="margin-top:4px"><i style="width:'+Math.round(p*100)+'%"></i></div></div>';}).join("")+'</div>';}
+function dayStreaks(g){/* current and best run of days for a daily goal */
+  if(g.id==="read"){var best=0,run=0,last=Math.min(dayIndex(),readDays()-1);for(var i=0;i<=last;i++){if(dayDone(i)){run++;best=Math.max(best,run);}else run=0;}return{cur:streak(),best:Math.max(best,streak())};}
+  var t=todayD(),d=parseD(trackStart()),best2=0,run2=0,cur=0;
+  for(;d<=t;d.setDate(d.getDate()+1)){var v=goalValue(g,d);if(v>0){run2++;best2=Math.max(best2,run2);}else if(keyOf(d)!==keyOf(t))run2=0;}
+  var c=new Date(t);if(!(goalValue(g,c)>0))c.setDate(c.getDate()-1);while(goalValue(g,c)>0){cur++;c.setDate(c.getDate()-1);}
+  return{cur:cur,best:best2};}
+function allLogSum(field,fn){var n=0;Object.keys(S.log||{}).forEach(function(k){n+=fn?fn(S.log[k]):(+S.log[k][field]||0);});return n;}
+function vStats(v,common){
+  var t=todayD(),GS=GL(),h='<section class="card" style="gap:10px">'+goalsSeg()+'<h2>Analytics</h2><p class="small muted">Your progress since you started, from everything you log in the app.</p></section>';
+  // key numbers
+  var p=PI(),ch=chaptersReadTotal(),bibles=0;for(var r=0;r<p.n;r++)if(roundDone(r)===p.L)bibles++;
+  var tracts=allLogSum("tracts"),fastDays=allLogSum(null,function(L){return L.fast?1:0;}),nights=allLogSum(null,function(L){return L.pray?1:0;}),fullNights=allLogSum(null,function(L){return L.pray===2?1:0;}),studyDays=allLogSum(null,function(L){return L.study?1:0;}),qtDays=allLogSum(null,function(L){return L.qt?1:0;}),sets=(S.praiseLog||[]).length;
+  var gave=allLogSum(null,function(L){return L.give?1:0;});function pl(n,one,many){return n===1?one:many;}
+  var tiles=[[ch,pl(ch,"chapter read","chapters read")],[bibles+"/"+p.n,"Bibles finished"],[sets,pl(sets,"praise set done","praise sets done")],[qtDays,pl(qtDays,"quiet time","quiet times")],[studyDays,pl(studyDays,"study day","study days")],[nights,pl(nights,"night of prayer","nights of prayer")],[tracts,pl(tracts,"tract shared","tracts shared")],[fastDays,pl(fastDays,"fasting day","fasting days")],[gave,pl(gave,"time given","times given")]];
+  h+='<section class="card"><h3>Key numbers</h3><div class="stats">'+tiles.map(function(x){return'<div class="stat"><b>'+x[0]+'</b><span>'+x[1]+'</span></div>';}).join("")+'</div></section>';
+  // milestones
+  var rb=dayStreaks(goalById("read")||DEF_GOALS[0]).best,qb=dayStreaks(goalById("qt")||DEF_GOALS[2]).best,pb=dayStreaks(goalById("pray")||DEF_GOALS[7]).best;
+  var tdone=S.topics.filter(function(x){return x.done;}).length;
+  var MS=[["First chapter read",ch,1],["100 chapters",ch,100],["500 chapters",ch,500],["Whole Bible once",bibles,1],["Whole Bible "+p.n+" times",bibles,p.n],["7-day reading streak",rb,7],["30-day reading streak",rb,30],
+    ["First praise set",sets,1],["All "+PSALM_LIST.length+" praise Psalms",sets,PCYCLE],["7 quiet times in a row",qb,7],["30 quiet times in a row",qb,30],["10 nights of prayer",nights,10],["7 prayer nights in a row",pb,7],["50 full nights (1–4:30)",fullNights,50],
+    ["100 tracts shared",tracts,100],["500 tracts shared",tracts,500],["30 fasting days",fastDays,30],["First topic finished",tdone,1],["All topics finished",tdone,Math.max(1,S.topics.length)]];
+  var earned=MS.filter(function(m){return m[1]>=m[2];}).length;
+  h+='<section class="card"><div class="row between"><h3>Milestones</h3><span class="badge ok">'+earned+' of '+MS.length+'</span></div><div class="sumgrid">'+MS.map(function(m){var ok=m[1]>=m[2];return'<div class="sumbox" style="background:'+(ok?'var(--success-soft)':'var(--muted)')+'"><div class="row" style="gap:6px;flex-wrap:nowrap"><span style="color:'+(ok?'var(--success)':'var(--muted-foreground)')+'">'+(ok?I.check:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/></svg>')+'</span><b class="small">'+esc(m[0])+'</b></div>'+(ok?'':'<p class="small muted tnum" style="margin-top:2px">'+Math.min(m[1],m[2])+' / '+m[2]+'</p>')+'</div>';}).join("")+'</div></section>';
+  // monthly score chart (last 6 months from when tracking began)
+  var ts=parseD(trackStart()),months=[];for(var i=5;i>=0;i--){var dm=new Date(t.getFullYear(),t.getMonth()-i,1);if(dm<new Date(ts.getFullYear(),ts.getMonth(),1))continue;var rows=GS.map(function(g){return goalMonth(g,dm.getFullYear(),dm.getMonth());}).filter(function(x){return x.pct!==null;});months.push({label:dm.toLocaleDateString(undefined,{month:"short"}),value:rows.length?Math.round(rows.reduce(function(a,x){return a+x.pct;},0)/rows.length*100):0});}
+  h+='<section class="card"><h3>Monthly score</h3><p class="small muted">Share of your targets met each month.</p>'+svgBars(months,{max:100,fmt:function(x){return x+"%";},label:"Monthly score"})+'</section>';
+  // last 30 days by goal
+  var from30=new Date(t);from30.setDate(from30.getDate()-29);
+  var g30=GS.map(function(g){var r=goalSpan(g,from30,t,30);return{label:g.short||g.name,value:r.pct===null?0:r.pct,max:1,na:r.pct===null};});
+  h+='<section class="card"><h3>Last 30 days by goal</h3>'+hbars(g30,function(it){return it.na?"not started":Math.round(it.value*100)+"%";})+'</section>';
+  // weekly check-ins
+  var wk=[];for(var w=11;w>=0;w--){var ws=parseD(monday(t));ws.setDate(ws.getDate()-7*w);var n=0;for(var j=0;j<7;j++){var dd=new Date(ws);dd.setDate(dd.getDate()+j);if(dd>t)break;GS.forEach(function(g){var vv=goalValue(g,dd);if(vv)n+=vv;});}wk.push({label:w===0?"Now":(ws.getMonth()+1)+"/"+ws.getDate(),value:Math.round(n*10)/10});}
+  var tsWk=monday(parseD(trackStart())),firstIdx=0;for(var q=0;q<12;q++){var wsq=parseD(monday(t));wsq.setDate(wsq.getDate()-7*(11-q));if(keyOf(wsq)>=tsWk){firstIdx=q;break;}}
+  var wkShown=wk.slice(Math.max(firstIdx,4));
+  h+='<section class="card"><h3>Goals done each week</h3><p class="small muted">Every goal you tick counts once. Up to the last 8 weeks.</p>'+svgBars(wkShown,{label:"Goals done each week"})+'</section>';
+  // streaks
+  var daily=GS.filter(function(g){return g.freq==="daily";});
+  h+='<section class="card"><h3>Streaks</h3><div style="display:flex;flex-direction:column;gap:8px">'+daily.map(function(g){var s=dayStreaks(g);return'<div class="row between small" style="flex-wrap:nowrap"><span>'+esc(g.short||g.name)+'</span><span class="tnum"><b>'+s.cur+'</b> now · best <b>'+s.best+'</b> day'+(s.best===1?"":"s")+'</span></div>';}).join("")+'</div></section>';
+  // topics
+  var tc=topicCounts(null,null),tmax=Math.max(1,Math.max.apply(null,tc.map(function(x){return x.n;})));
+  h+='<section class="card"><div class="row between"><h3>Topical study</h3><span class="badge">'+tdone+' of '+S.topics.length+' finished</span></div>'+hbars(tc.map(function(x){return{label:x.t.name+(x.t.done?" ✓":""),value:x.n,max:tmax,last:x.last};}),function(it){return it.value+" session"+(it.value===1?"":"s");})+'<button class="btn sm outline" data-gmode="manage" style="align-self:flex-start">Manage topics</button></section>';
+  // game
+  var games=0,bestSum=0;Object.keys(S.game||{}).forEach(function(pl){Object.keys(S.game[pl]).forEach(function(d){games++;bestSum+=S.game[pl][d].best||0;});});
+  h+='<section class="card"><h3>Bible game</h3><div class="stats"><div class="stat"><b>'+games+'</b><span>days played</span></div><div class="stat"><b>'+(games?Math.round(bestSum/games):0)+'</b><span>average best score</span></div><div class="stat"><b>'+streak()+'</b><span>reading streak</span></div></div></section>';
+  v.innerHTML=h;
+  v.onclick=function(e){common(e);};v.onchange=null;
+}
+
 /* Today card for the spiritual plan, and a banner when last month's review is ready */
-function goalsTodayCard(){var t=todayD(),n=dailyDoneCount(t);
+function goalsTodayCard(){var t=todayD(),GS=GL(),n=dailyDoneCount(t);
   var h='';
   var lm=t.getMonth()===0?[t.getFullYear()-1,11]:[t.getFullYear(),t.getMonth()-1],lmKey=lm[0]+"-"+lm[1];
-  if(t.getDate()<=10&&S.reviewSeen!==lmKey&&GOALS.some(function(g){return goalMonth(g,lm[0],lm[1]).done>0;}))
+  if(t.getDate()<=10&&S.reviewSeen!==lmKey&&GS.some(function(g){return goalMonth(g,lm[0],lm[1]).done>0;}))
     h+='<div class="alert info"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg><div class="grow"><b>Your '+monthName(lm[0],lm[1],true)+' review is ready</b><p class="small">See what you did most and what to improve.</p><div class="row" style="margin-top:8px"><button class="btn sm" data-review="'+lm[0]+'-'+lm[1]+'">See my review</button></div></div></div>';
-  h+='<section class="card"><div class="card-head"><div><p class="small muted">Spiritual plan</p><h2>Today’s goals</h2></div><span class="badge'+(n===GOALS.length?" ok":"")+' tnum">'+n+'/'+GOALS.length+'</span></div><div>'+GOALS.map(function(g){return goalRow(g,t,true);}).join("")+'</div><button class="btn outline block" data-ggo="goals">Open my spiritual plan</button></section>';
+  if(!GS.length)return h;
+  h+='<section class="card"><div class="card-head"><div><p class="small muted">Spiritual plan</p><h2>Today’s goals</h2></div><span class="badge'+(n===GS.length?" ok":"")+' tnum">'+n+'/'+GS.length+'</span></div><div>'+GS.map(function(g){return goalRow(g,t,true);}).join("")+'</div><button class="btn outline block" data-ggo="goals">Open my spiritual plan</button></section>';
   return h;}
 function goalsTodayClick(b){
-  if(b.dataset.gtog){toggleGoal(b.dataset.gtog,keyOf(todayD()));render();if(dailyDoneCount(todayD())===GOALS.length)toast("Every goal done today. Well done!");return true;}
+  if(b.dataset.gtog){toggleGoal(b.dataset.gtog,keyOf(todayD()));render();if(dailyDoneCount(todayD())===GL().length)toast("Every goal done today. Well done!");return true;}
   if(b.dataset.review){var p=b.dataset.review.split("-");GV.mode="review";GV.ym=[+p[0],+p[1]];go("goals");return true;}
   if(b.dataset.ggo){var w=b.dataset.ggo;
     if(w==="read"){var d=clampDay(dayIndex()),cc=chaptersFor(d);if(!cc.length){toast("Your reading plan starts "+fmt(parseD(S.start),{month:"short",day:"numeric"}));return true;}var nx=cc.find(function(x){return !isRead(d,x);});R={mode:"plan",day:d,pos:Math.max(0,cc.indexOf(nx))};go("read");}
