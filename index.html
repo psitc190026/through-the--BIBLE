@@ -395,7 +395,7 @@ function go(r){route=r;render();window.scrollTo(0,0);}
 function renderTabs(){var sb=document.getElementById("settingsBtn");if(sb){if(route==="settings")sb.setAttribute("aria-current","page");else sb.removeAttribute("aria-current");}$("#tabs").innerHTML=TABS.map(function(t){return'<button data-tab="'+t[0]+'"'+(route===t[0]?' aria-current="page"':"")+">"+I[t[0]]+"<span>"+t[1]+"</span></button>";}).join("");}
 $("#settingsBtn").onclick=function(){if(!S.chosen){toast("Pick a reading plan first");return;}go("settings");};
 $("#tabs").onclick=function(e){var b=e.target.closest("button");if(!b)return;if(!S.chosen){toast("Pick a reading plan first");return;}if(b.dataset.tab==="game"){G=null;GDAY=null;}go(b.dataset.tab);};
-function render(){renderTabs();var v=$("#view");v.onclick=null;v.onchange=null;v.onkeydown=null;$("#subbar").hidden=!(S.chosen&&(route==="read"||route==="praise"));
+function render(){renderTabs();var v=$("#view");v.onclick=null;v.onchange=null;v.onkeydown=null;v.oninput=null;$("#subbar").hidden=!(S.chosen&&(route==="read"||route==="praise"));
   if(!S.chosen){$("#title").textContent="Choose your plan";return vChoose(v);}
   $("#title").textContent={today:"Today",read:"Read",praise:"Praise",goals:"Spiritual Plan",plan:"My Plan",game:"Daily Game",friends:"Friends",settings:"Settings"}[route];
   ({today:vToday,read:vRead,praise:vPraise,goals:vGoals,plan:vPlan,game:vGame,friends:vFriends,settings:vSettings})[route](v);}
@@ -878,7 +878,7 @@ function goalsTodayClick(b){
    What is sent: one summary of your progress, holding only the goals you choose to share.
    Who sees it is decided by the database rules: the group owner and admins see members; members see each
    other only when the owner allows it. */
-var SB_URL="",SB_KEY="";
+var SB_URL="https://kznwbbbvugdiqmmwpfyk.supabase.co",SB_KEY="sb_publishable_nTHyMPwvIYB0QND7tRMa6g_CnVnga1L";
 function sbReady(){return /^https:\/\/.+/.test(SB_URL)&&SB_KEY.length>20;}
 var SKEY="tb-sb-session",CKEY="tb-sb-cache";
 var FR={tab:"in",busy:false,err:"",group:null,data:null,loadedAt:0,detail:null,confirm:null,pushState:"",pushedAt:null,
@@ -889,7 +889,7 @@ try{var pc=localStorage.getItem("tb-pending-join");if(pc)FR.pendingCode=pc;var p
 function setSess(s){SESS=s;try{if(s)localStorage.setItem(SKEY,JSON.stringify(s));else localStorage.removeItem(SKEY);}catch(e){}}
 function sbHeaders(){var h={"apikey":SB_KEY,"Content-Type":"application/json"};if(SESS&&SESS.access_token)h.Authorization="Bearer "+SESS.access_token;else if(SB_KEY.indexOf("eyJ")===0)h.Authorization="Bearer "+SB_KEY;return h;}
 function errMsg(j,status){var m=(j&&(j.msg||j.message||j.error_description||j.error))||("Something went wrong ("+status+")");
-  if(/Invalid login credentials/i.test(m))return"That email and password don't match. Check them and try again.";
+  if(/Invalid login credentials/i.test(m))return"That username and password don’t match. Check them and try again.";
   if(/already registered|already exists/i.test(m))return"That email already has an account. Use Sign in instead.";
   if(/Password should be/i.test(m))return"Use a password of at least 6 characters.";
   if(/Email not confirmed/i.test(m))return"Confirm your email first (check your inbox), then sign in.";
@@ -898,7 +898,7 @@ function errMsg(j,status){var m=(j&&(j.msg||j.message||j.error_description||j.er
   return m;}
 function sbRaw(path,opts){opts=opts||{};var h=sbHeaders();if(opts.prefer)h.Prefer=opts.prefer;
   return fetch(SB_URL+path,{method:opts.method||"GET",headers:h,body:opts.body?JSON.stringify(opts.body):undefined}).then(function(r){
-    return r.text().then(function(t){var j=null;try{j=t?JSON.parse(t):null;}catch(e){}if(!r.ok){var er=new Error(errMsg(j,r.status));er.status=r.status;throw er;}return j;});});}
+    return r.text().then(function(t){var j=null;try{j=t?JSON.parse(t):null;}catch(e){}if(!r.ok){var er=new Error(errMsg(j,r.status));er.status=r.status;er.code=(j&&(j.error_code||j.code))||"";throw er;}return j;});});}
 var refreshing=null;
 function sbRefresh(){if(refreshing)return refreshing;if(!SESS||!SESS.refresh_token)return Promise.resolve();
   refreshing=fetch(SB_URL+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:{"apikey":SB_KEY,"Content-Type":"application/json"},body:JSON.stringify({refresh_token:SESS.refresh_token})})
@@ -909,6 +909,25 @@ function sb(path,opts){var go2=function(){return sbRaw(path,opts);};
   var pre=(SESS&&SESS.expires_at&&SESS.expires_at*1000<Date.now()+60000)?sbRefresh().catch(function(){}):Promise.resolve();
   return pre.then(go2).catch(function(e){if(e.status===401&&SESS){return sbRefresh().then(go2);}throw e;});}
 function myId(){return SESS&&SESS.user&&SESS.user.id;}
+/* Usernames: Supabase needs an email, so each username gets a hidden address that never receives mail.
+   If Supabase ever rejects the first address style, the second is used; sign-in tries both. */
+var UDOMAINS=["@through-the-bible.invalid","@users.throughthebible.app"];
+function makeUsername(name){var b=(name||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,".").replace(/^\.+|\.+$/g,"").slice(0,20).replace(/\.+$/,"");return b||"friend";}
+function shownUser(){if(S.myUsername)return S.myUsername;var e=SESS&&SESS.user&&SESS.user.email||"";return UDOMAINS.some(function(d){return e.slice(-d.length)===d;})?e.slice(0,e.indexOf("@")):e;}
+function signUpUsername(name,pass){var base=makeUsername(name),tries=[base],di=0;
+  for(var n=0;n<8;n++)tries.push(base+(n<3?(2+n):Math.floor(10+Math.random()*990)));
+  function attempt(i){if(i>=tries.length)return Promise.reject(new Error("Couldn’t find a free username. Try adding your surname."));var u=tries[i];
+    return sbRaw("/auth/v1/signup",{method:"POST",body:{email:u+UDOMAINS[di],password:pass,data:{name:name,username:u}}}).then(function(j){
+      if(!j||!j.access_token)throw new Error("Please ask the group leader to turn off \u201cConfirm email\u201d in Supabase, then try again.");return{j:j,username:u};})
+    .catch(function(er){
+      if(er.code==="user_already_exists"||er.code==="email_exists"||/already registered|already exists|already has an account/i.test(er.message))return attempt(i+1);
+      if((er.code==="email_address_invalid"||er.code==="validation_failed"||/email address .*invalid|invalid email/i.test(er.message))&&di<UDOMAINS.length-1){di++;return attempt(i);}
+      throw er;});}
+  return attempt(0);}
+function signInUsername(user,pass){
+  if(user.indexOf("@")>0)return sbRaw("/auth/v1/token?grant_type=password",{method:"POST",body:{email:user,password:pass}});
+  function attempt(d){return sbRaw("/auth/v1/token?grant_type=password",{method:"POST",body:{email:user+UDOMAINS[d],password:pass}}).catch(function(er){if(d<UDOMAINS.length-1&&er.status===400)return attempt(d+1);throw er;});}
+  return attempt(0);}
 
 /* ----- your progress summary (only what you share) ----- */
 function sharedGoals(){var off=S.shareOff||[];return GL().filter(function(g){return off.indexOf(g.id)<0;});}
@@ -1015,33 +1034,41 @@ function memberSheet(uid){var g=FR.data.groups.find(function(x){return x.id===FR
     else if(b.hasAttribute("data-fcancel")){FR.confirm=null;draw();}
     else if(b.hasAttribute("data-fremoveok")){sb("/rest/v1/members?group_id=eq."+g.id+"&user_id=eq."+uid,{method:"DELETE",prefer:"return=minimal"}).then(function(){toast(name+" was removed");FR.confirm=null;L.innerHTML="";frLoad();}).catch(function(er){toast(er.message);});}};}
 function inviteText(g){var link=location.origin+location.pathname+"#join-"+g.code;
-  return"Join my Bible reading group \""+g.name+"\" on Through the Bible.\n\n1. Open this link in Chrome: "+link+"\n2. Tap ⋮ then \"Install app\" or \"Add to Home screen\"\n3. Open the app, go to Friends, and create an account\n\nInvite code: "+g.code;}
+  return"Join my Bible reading group \""+g.name+"\" on Through the Bible.\n\n1. Open this link in Chrome: "+link+"\n2. Tap ⋮ then \"Install app\" or \"Add to Home screen\"\n3. Open the app, go to Friends, tap Create account and type your name\n\nInvite code: "+g.code;}
 function vFriends(v){
   var h=frIntro();
   if(!sbReady()){v.innerHTML=h+'<section class="card"><h3>Not connected yet</h3><p class="small muted">Friends needs the group server to be set up. Once it is, this screen lets you sign in and invite friends.</p></section>';return;}
   if(!IS_PWA){v.innerHTML=h+'<section class="card"><h3>Open the installed app</h3><p class="small muted">Friends works in the app installed from your GitHub link, not in this preview.</p></section>';return;}
   if(!SESS){
     var inv=FR.pendingCode?'<div class="alert info"><div class="grow"><b>You’ve been invited to a group</b><p class="small">Create an account (or sign in) and you’ll join it straight away. Code: <b>'+esc(FR.pendingCode)+'</b></p></div></div>':'';
-    var up=FR.tab==="up";
+    var up=FR.tab==="up",preview=up&&FR.nameDraft?makeUsername(FR.nameDraft):"";
     h+=inv+'<section class="card" style="gap:12px"><div class="seg" role="group" aria-label="Account"><button data-ftab="in" aria-pressed="'+(!up)+'">Sign in</button><button data-ftab="up" aria-pressed="'+up+'">Create account</button></div>'+
       '<form id="authForm" style="display:flex;flex-direction:column;gap:10px" novalidate>'+
-      (up?'<div class="field"><label for="fName">Your name (friends will see this)</label><input class="input" id="fName" autocomplete="name" maxlength="40" value="'+esc(S.myName||"")+'" required></div>':'')+
-      '<div class="field"><label for="fEmail">Email</label><input class="input" id="fEmail" type="email" autocomplete="email" inputmode="email" required></div>'+
-      '<div class="field"><label for="fPass">Password'+(up?" (at least 6 characters)":"")+'</label><input class="input" id="fPass" type="password" autocomplete="'+(up?"new-password":"current-password")+'" minlength="6" required></div>'+
+      (up?'<div class="field"><label for="fName">Your name (friends will see this)</label><input class="input" id="fName" autocomplete="name" maxlength="40" value="'+esc(FR.nameDraft||S.myName||"")+'" placeholder="For example: Ama Mensah" required></div>'+
+        '<p class="small" id="unPreview">'+(preview?'Your username will be <b>'+esc(preview)+'</b> (a number is added if it’s taken).':'Type your name and the app makes a username for you.')+'</p>'
+        :'<div class="field"><label for="fUser">Username</label><input class="input" id="fUser" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="60" placeholder="For example: ama.mensah" required></div>')+
+      '<div class="field"><label for="fPass">Password'+(up?" (at least 6 characters, numbers are fine)":"")+'</label><input class="input" id="fPass" type="password" autocomplete="'+(up?"new-password":"current-password")+'" minlength="6" required></div>'+
       (FR.err?'<p class="small" style="color:var(--destructive)" role="alert">'+esc(FR.err)+'</p>':'')+
       '<button class="btn block" type="submit"'+(FR.busy?" disabled":"")+'>'+(FR.busy?"Please wait…":up?"Create account":"Sign in")+'</button></form>'+
       (navigator.onLine?'':'<p class="small muted">You’re offline. Connect to the internet to sign in.</p>')+'</section>';
     v.innerHTML=h;
     v.onclick=function(e){var b=e.target.closest("button");if(b&&b.dataset.ftab){FR.tab=b.dataset.ftab;FR.err="";vFriends(v);}};
-    $("#authForm").onsubmit=function(e){e.preventDefault();var email=$("#fEmail").value.trim(),pass=$("#fPass").value,name=up?$("#fName").value.trim():"";
-      if(up&&!name){FR.err="Please enter your name.";vFriends(v);return;}if(!/^\S+@\S+\.\S+$/.test(email)){FR.err="Please enter a valid email.";vFriends(v);return;}if(pass.length<6){FR.err="Use a password of at least 6 characters.";vFriends(v);return;}
+    v.oninput=function(e){if(e.target.id==="fName"){FR.nameDraft=e.target.value;var u=makeUsername(e.target.value),el=$("#unPreview");if(el)el.innerHTML=e.target.value.trim()?'Your username will be <b>'+esc(u)+'</b> (a number is added if it’s taken).':'Type your name and the app makes a username for you.';}};
+    $("#authForm").onsubmit=function(e){e.preventDefault();var pass=$("#fPass").value;
+      if(pass.length<6){FR.err="Use a password of at least 6 characters.";vFriends(v);return;}
       if(!navigator.onLine){FR.err="You’re offline. Connect to the internet to sign in.";vFriends(v);return;}
+      if(up){var name=$("#fName").value.trim();FR.nameDraft=name;if(!name){FR.err="Please enter your name.";vFriends(v);return;}
+        FR.busy=true;FR.err="";vFriends(v);
+        signUpUsername(name,pass).then(function(r){FR.busy=false;saveSession(r.j);FR.tab="in";FR.nameDraft="";S.myName=name;S.myUsername=r.username;save();
+          FR.newCreds={username:r.username,password:pass};toast("Welcome, "+name+"!");return afterSignIn(name);})
+          .catch(function(er){FR.busy=false;FR.err=er.message;vFriends(v);});
+        return;}
+      var user=$("#fUser").value.trim().toLowerCase().replace(/^@/,"");if(!user){FR.err="Please enter your username.";vFriends(v);return;}
       FR.busy=true;FR.err="";vFriends(v);
-      var req=up?sbRaw("/auth/v1/signup",{method:"POST",body:{email:email,password:pass,data:{name:name}}}):sbRaw("/auth/v1/token?grant_type=password",{method:"POST",body:{email:email,password:pass}});
-      req.then(function(j){FR.busy=false;if(!j||!j.access_token){FR.tab="in";FR.err="Account created. Check your email to confirm it, then sign in.";vFriends(v);return;}
-        saveSession(j);FR.tab="in";if(up){S.myName=name;save();}toast(up?"Welcome, "+name+"!":"Signed in");return afterSignIn(name);})
+      signInUsername(user,pass).then(function(j){FR.busy=false;saveSession(j);FR.tab="in";if(user.indexOf("@")<0){S.myUsername=user;save();}toast("Signed in");return afterSignIn("");})
         .catch(function(er){FR.busy=false;FR.err=er.message;vFriends(v);});};
     return;}
+  if(FR.newCreds)h+='<section class="card" style="gap:8px;background:var(--success-soft);border-color:transparent"><h3>Save your sign-in details</h3><p class="small">You’ll need these to sign in on a new phone. There’s no email reset, so keep them somewhere safe, for example in WhatsApp or your notes.</p><p>Username: <b>'+esc(FR.newCreds.username)+'</b><br>Password: <b>'+esc(FR.newCreds.password)+'</b></p><div class="row"><button class="btn sm" data-fcopycreds>Copy details</button><button class="btn sm outline" data-fcredsdone>I’ve saved them</button></div></section>';
   var D=FR.data||readCache();
   if(!FR.data&&D)FR.data=D;
   if(!D){v.innerHTML=h+'<div class="spinner" role="status" aria-label="Loading"></div>';frLoad();return;}
@@ -1070,12 +1097,14 @@ function vFriends(v){
   h+='<section class="card" style="gap:10px"><h3>What I share</h3><p class="small muted">Only ticked goals are sent to your groups. Your notes and the names of people you give to are never shared.</p>'+
     GL().map(function(x){return'<label class="setrow switch" for="sh-'+x.id+'"><span>'+esc(x.name)+'</span><input type="checkbox" id="sh-'+x.id+'" data-share="'+x.id+'"'+(off.indexOf(x.id)<0?" checked":"")+'></label>';}).join("")+
     '<div class="field"><label for="myName">My name</label><input class="input" id="myName" maxlength="40" value="'+esc(S.myName||"")+'"></div>'+
-    '<p class="small muted">Signed in as '+esc(SESS.user.email)+'</p><div class="row">'+(g&&g.role!=="owner"?'<button class="btn sm outline" data-fleave>Leave this group</button>':'')+(g&&g.role==="owner"?'<button class="btn sm outline" data-fnewcode>New invite code</button><button class="btn sm outline" style="color:var(--destructive)" data-fdelete>Delete group</button>':'')+'<button class="btn sm outline" data-fsignout>Sign out</button></div>'+
+    '<p class="small muted">Signed in as <b>'+esc(shownUser())+'</b></p><div class="row">'+(g&&g.role!=="owner"?'<button class="btn sm outline" data-fleave>Leave this group</button>':'')+(g&&g.role==="owner"?'<button class="btn sm outline" data-fnewcode>New invite code</button><button class="btn sm outline" style="color:var(--destructive)" data-fdelete>Delete group</button>':'')+'<button class="btn sm outline" data-fsignout>Sign out</button></div>'+
     (FR.confirm==="leave"?'<div class="alert warn small"><div class="grow">Leave '+esc(g.name)+'? The leader will no longer see your progress.<div class="row" style="margin-top:8px"><button class="btn sm" style="background:var(--destructive);color:#fff" data-fleaveok>Leave</button><button class="btn sm outline" data-fcancel>Cancel</button></div></div></div>':'')+
     (FR.confirm==="delete"?'<div class="alert warn small"><div class="grow">Delete '+esc(g.name)+' for everyone? Members keep their own progress in their app.<div class="row" style="margin-top:8px"><button class="btn sm" style="background:var(--destructive);color:#fff" data-fdeleteok>Delete group</button><button class="btn sm outline" data-fcancel>Cancel</button></div></div></div>':'')+'</section>';
   v.innerHTML=h;
   v.onclick=function(e){var b=e.target.closest("button");if(!b)return;
     if(b.dataset.fmember){memberSheet(b.dataset.fmember);return;}
+    if(b.hasAttribute("data-fcopycreds")){var t="Through the Bible sign-in\nUsername: "+FR.newCreds.username+"\nPassword: "+FR.newCreds.password;try{navigator.clipboard.writeText(t).then(function(){toast("Copied. Paste it somewhere safe.");},function(){toast("Write them down: "+FR.newCreds.username);});}catch(er){toast("Write them down: "+FR.newCreds.username);}return;}
+    if(b.hasAttribute("data-fcredsdone")){FR.newCreds=null;vFriends(v);return;}
     if(b.dataset.fgroup){FR.group=b.dataset.fgroup;frLoad();return;}
     if(b.hasAttribute("data-frefresh")){pushNow();frLoad();toast("Updating…");return;}
     if(b.hasAttribute("data-finvite")){var txt=inviteText(g);
