@@ -24,6 +24,7 @@ create table if not exists public.members (
   group_id uuid not null references public.groups(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
   role text not null default 'member' check (role in ('owner', 'admin', 'member')),
+  goals text[],  -- goals the leader chose for this member (empty = all)
   joined_at timestamptz not null default now(),
   primary key (group_id, user_id)
 );
@@ -116,14 +117,17 @@ drop trigger if exists groups_add_owner on public.groups;
 create trigger groups_add_owner after insert on public.groups
   for each row execute function public.add_owner_member();
 
-create or replace function public.join_group(code text) returns uuid
+alter table public.members add column if not exists goals text[];
+drop function if exists public.join_group(text);
+create or replace function public.join_group(code text, goals text[] default null) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare g uuid;
 begin
   if auth.uid() is null then raise exception 'Please sign in first'; end if;
   select id into g from groups where invite_code = upper(trim(code));
   if g is null then raise exception 'Invite code not found'; end if;
-  insert into members (group_id, user_id) values (g, auth.uid()) on conflict do nothing;
+  insert into members (group_id, user_id, goals) values (g, auth.uid(), goals)
+  on conflict (group_id, user_id) do nothing;
   return g;
 end $$;
 
@@ -138,8 +142,8 @@ begin
   return c;
 end $$;
 
-revoke all on function public.join_group(text) from public, anon;
+revoke all on function public.join_group(text, text[]) from public, anon;
 revoke all on function public.new_invite_code(uuid) from public, anon;
-grant execute on function public.join_group(text) to authenticated;
+grant execute on function public.join_group(text, text[]) to authenticated;
 grant execute on function public.new_invite_code(uuid) to authenticated;
 grant select, insert, update, delete on public.profiles, public.groups, public.members, public.progress to authenticated;

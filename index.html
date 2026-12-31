@@ -273,7 +273,7 @@ function refName(g){var r=refOf(g);return BOOKS[r.b]+" "+(r.c+1);}
 
 /* ---------- storage ---------- */
 var KEY="throughbible:v2";
-var defaults={chosen:false,plan:4,start:"2027-01-01",version:"kjv",theme:"system",textSize:20,read:{},game:{},prayed:{},praiseStart:null,pset:null,praiseLog:[],log:{},reviewSeen:null,goalsStart:null,goals:null,topics:null,remind:"20:00",reminders:null,notify:false,last:{b:0,c:0}};
+var defaults={chosen:false,plan:4,start:"2027-01-01",version:"kjv",theme:"system",textSize:20,read:{},game:{},prayed:{},praiseStart:null,pset:null,praiseLog:[],log:{},reviewSeen:null,goalsStart:null,goals:null,topics:null,favs:null,focus:null,focusSeen:null,inviteGoals:null,remind:"20:00",reminders:null,notify:false,last:{b:0,c:0}};
 var SLOTS=[{id:"morning",name:"Morning",def:"07:00"},{id:"afternoon",name:"Afternoon",def:"13:00"},{id:"evening",name:"Evening",def:"20:00"}];
 var S=load();
 function load(){var o=null;
@@ -395,10 +395,10 @@ function go(r){route=r;render();window.scrollTo(0,0);}
 function renderTabs(){var sb=document.getElementById("settingsBtn");if(sb){if(route==="settings")sb.setAttribute("aria-current","page");else sb.removeAttribute("aria-current");}$("#tabs").innerHTML=TABS.map(function(t){return'<button data-tab="'+t[0]+'"'+(route===t[0]?' aria-current="page"':"")+">"+I[t[0]]+"<span>"+t[1]+"</span></button>";}).join("");}
 $("#settingsBtn").onclick=function(){if(!S.chosen){toast("Pick a reading plan first");return;}go("settings");};
 $("#tabs").onclick=function(e){var b=e.target.closest("button");if(!b)return;if(!S.chosen){toast("Pick a reading plan first");return;}if(b.dataset.tab==="game"){G=null;GDAY=null;}go(b.dataset.tab);};
-function render(){renderTabs();var v=$("#view");v.onclick=null;v.onchange=null;v.onkeydown=null;v.oninput=null;$("#subbar").hidden=!(S.chosen&&(route==="read"||route==="praise"));
+function render(){renderTabs();var v=$("#view");v.onclick=null;v.onchange=null;v.onkeydown=null;v.oninput=null;$("#subbar").hidden=!(S.chosen&&(route==="read"||route==="praise"||route==="favorites"));
   if(!S.chosen){$("#title").textContent="Choose your plan";return vChoose(v);}
-  $("#title").textContent={today:"Today",read:"Read",praise:"Praise",goals:"Spiritual Plan",plan:"My Plan",game:"Daily Game",friends:"Friends",settings:"Settings"}[route];
-  ({today:vToday,read:vRead,praise:vPraise,goals:vGoals,plan:vPlan,game:vGame,friends:vFriends,settings:vSettings})[route](v);}
+  $("#title").textContent={today:"Today",read:"Read",praise:"Praise",favorites:"Favorites",goals:"Spiritual Plan",plan:"My Plan",game:"Daily Game",friends:"Friends",settings:"Settings"}[route];
+  ({today:vToday,read:vRead,praise:vPraise,favorites:vFavs,goals:vGoals,plan:vPlan,game:vGame,friends:vFriends,settings:vSettings})[route](v);}
 
 /* ---------- plan picker ---------- */
 function planCards(sel){return'<div class="plans" role="group" aria-label="Reading plans">'+[4,3,2,1].map(function(n){var p=PLAN_INFO[n],avg=Math.round(TOTAL_CH/p.L*10)/10,dn=planDaysDone(n);
@@ -443,6 +443,7 @@ function vToday(v){
     (S.pset.doneOn?'<p class="small" style="color:var(--success);font-weight:700">Done for today. Your next '+PER_DAY+' Psalms come tomorrow.</p>':S.pset.since<keyOf(todayD())?'<p class="small" style="color:var(--warning);font-weight:700">Still waiting since '+fmt(parseD(S.pset.since))+'. These stay until all of them are prayed.</p>':'')+
     (pst>1?'<p class="small muted">'+pst+' days in a row of praise. Keep going!</p>':'')+
     '<button class="btn block'+(pdone===pset.length?" secondary":"")+'" data-praytoday>'+(pdone===pset.length?"Pray them again":pdone?"Continue praying":"Pray today’s Psalms")+'</button></section>';
+  h=focusCard()+h;
   h+=goalsTodayCard();
   var st=streak(),tot=chaptersReadTotal(),bibles=0;for(var k=0;k<p.n;k++)if(roundDone(k)===p.L)bibles++;
   h+='<section class="card"><div class="row between"><h3>Your year</h3><button class="btn sm outline" data-changeplan>'+p.name+' · change</button></div><div class="stats"><div class="stat"><b>'+st+'</b><span>day streak</span></div><div class="stat"><b>'+tot+'</b><span>chapters read</span></div><div class="stat"><b>'+bibles+'/'+p.n+'</b><span>Bibles done</span></div></div>';
@@ -468,20 +469,22 @@ function versionChips(){return'<div class="chips" role="group" aria-label="Bible
 function vRead(v){
   var g,head="";
   if(R.mode==="plan"){var chs=chaptersFor(R.day);if(!chs.length){R={mode:"free",b:S.last.b,c:S.last.c};return vRead(v);}R.pos=Math.max(0,Math.min(chs.length-1,R.pos));g=chs[R.pos];
-    head='<div class="row between"><button class="btn sm outline" id="freeBtn">Browse Bible</button><span class="badge tnum">Day '+(R.day+1)+' · '+(R.pos+1)+' of '+chs.length+'</span></div>';}
+    head='<div class="row between"><div class="row" style="gap:6px"><button class="btn sm outline" id="freeBtn">Browse Bible</button><button class="btn sm outline" data-openfavs>★ Favorites</button></div><span class="badge tnum">Day '+(R.day+1)+' · '+(R.pos+1)+' of '+chs.length+'</span></div>';}
   else{g=gOf(R.b,R.c);S.last={b:R.b,c:R.c};
     head='<div class="picker"><select class="input" id="bookSel" aria-label="Book">'+BOOKS.map(function(n,i){return'<option value="'+i+'"'+(i===R.b?" selected":"")+">"+n+"</option>";}).join("")+'</select><select class="input" id="chSel" aria-label="Chapter">'+Array.from({length:COUNTS[R.b]},function(_,i){return'<option value="'+i+'"'+(i===R.c?" selected":"")+">Ch "+(i+1)+"</option>";}).join("")+'</select></div>'+
-      '<div><button class="btn sm outline" id="planBtn">Back to today’s reading</button></div>';}
+      '<div class="row between"><button class="btn sm outline" id="planBtn">Back to today’s reading</button><button class="btn sm outline" data-openfavs>★ Favorites</button></div>';}
   var r=refOf(g);
   $("#title").textContent=BOOKS[r.b]+" "+(r.c+1);
   var sb=$("#subbar");sb.innerHTML=versionChips()+'<div class="sz"><button class="btn sm outline" data-sz="-1" aria-label="Smaller text">A−</button><button class="btn sm outline" data-sz="1" aria-label="Larger text">A+</button></div>';
   sb.onclick=function(e){var b=e.target.closest("button");if(!b)return;
     if(b.dataset.ver){if(b.dataset.ver!==S.version)switchVersion(b.dataset.ver,g,r);}
     else if(b.dataset.sz){var a=topVerse();S.textSize=Math.max(14,Math.min(32,S.textSize+2*b.dataset.sz));save();applyTheme();scrollToVerse(a);}};
-  v.innerHTML=head+'<article class="card reader"><div class="rhead"><p class="small muted" id="vname">'+esc(VMAP[S.version].name)+'</p><h2 class="ch">'+esc(BOOKS[r.b])+' '+(r.c+1)+'</h2></div><div class="verses" id="txt"><div class="spinner" role="status" aria-label="Loading"></div></div></article><p class="small muted" style="text-align:center">Tap a verse to compare it in every version.</p>'+navBar(g);
+  v.innerHTML=head+'<article class="card reader"><div class="rhead row between" style="flex-wrap:nowrap;align-items:flex-end"><div><p class="small muted" id="vname">'+esc(VMAP[S.version].name)+'</p><h2 class="ch">'+esc(BOOKS[r.b])+' '+(r.c+1)+'</h2></div><span id="chStar">'+starBtn(isFavC(g),'data-favch="'+g+'"',"Favorite")+'</span></div><div class="verses" id="txt"><div class="spinner" role="status" aria-label="Loading"></div></div></article><p class="small muted" style="text-align:center">Tap a verse to compare versions or add it to your favorites.</p>'+navBar(g);
   loadText(g,r,-1);
   v.onclick=function(e){var vs=e.target.closest("[data-verse]");if(vs){compareSheet(g,+vs.dataset.verse);return;}
     var b=e.target.closest("button");if(!b)return;
+    if(b.hasAttribute("data-openfavs")){openFavs("read");return;}
+    if(b.dataset.favch){var on=toggleFavC(g);$("#chStar").innerHTML=starBtn(on,'data-favch="'+g+'"',"Favorite");toast(on?chName(g)+" added to favorites":"Removed from favorites");return;}
     if(b.id==="freeBtn"){var rr=refOf(g);R={mode:"free",b:rr.b,c:rr.c};render();}
     else if(b.id==="planBtn"){var d=clampDay(dayIndex()),cc=chaptersFor(d),nx=cc.find(function(x){return !isRead(d,x);});R={mode:"plan",day:d,pos:Math.max(0,cc.indexOf(nx))};render();}
     else if(b.dataset.nav){navigate(+b.dataset.nav,g);}
@@ -493,7 +496,7 @@ function vRead(v){
 function centerChip(){var on=$("#subbar .chip[aria-pressed=true]"),box=$("#subbar .chips");if(on&&box)box.scrollLeft=on.offsetLeft-box.offsetLeft-(box.clientWidth-on.offsetWidth)/2;}
 function loadText(g,r,anchor){var ver=S.version;
   getVersion(ver).then(function(books){if(route!=="read"||S.version!==ver)return;var vv=chapterText(books,g);
-    $("#txt").innerHTML=vv.length?vv.map(function(t,i){return t?'<div class="verse" role="button" tabindex="0" data-verse="'+i+'"><span class="vref">'+esc(BOOKS[r.b])+' '+(r.c+1)+':'+(i+1)+'</span><span class="vtext">'+esc(t)+'</span></div>':"";}).join(""):'<p class="muted" style="padding:16px">This chapter is not in this version.</p>';
+    $("#txt").innerHTML=vv.length?vv.map(function(t,i){return t?'<div class="verse" role="button" tabindex="0" data-verse="'+i+'"><span class="vref">'+(isFavV(g,i)?"★ ":"")+esc(BOOKS[r.b])+' '+(r.c+1)+':'+(i+1)+'</span><span class="vtext">'+esc(t)+'</span></div>':"";}).join(""):'<p class="muted" style="padding:16px">This chapter is not in this version.</p>';
     scrollToVerse(anchor);})
    .catch(function(){if(S.version===ver)$("#txt").innerHTML='<p class="muted" style="padding:16px">Could not load this version. Open the app once while online so it can save the text for offline use.</p>';});}
 /* keep the reader on the same verse when the version or text size changes */
@@ -506,10 +509,13 @@ function switchVersion(ver,g,r){var a=topVerse();S.version=ver;save();
   if(!TEXT[ver]){var h=$("#txt").offsetHeight;$("#txt").style.minHeight=h+"px";$("#txt").innerHTML='<div class="spinner" role="status" aria-label="Loading"></div>';}
   loadText(g,r,a);setTimeout(function(){var t=$("#txt");if(t)t.style.minHeight="";},1500);}
 function compareSheet(g,vi){var r=refOf(g),ref=BOOKS[r.b]+" "+(r.c+1)+":"+(vi+1),L=$("#layer");
-  L.innerHTML='<div class="overlay" data-close><div class="sheet" role="dialog" aria-modal="true" aria-label="'+esc(ref)+' in every version"><div class="card-head"><h2>'+esc(ref)+'</h2><button class="btn ghost icon" data-close aria-label="Close">✕</button></div><div id="cmpList">'+
+  L.innerHTML='<div class="overlay" data-close><div class="sheet" role="dialog" aria-modal="true" aria-label="'+esc(ref)+' in every version"><div class="card-head"><h2>'+esc(ref)+'</h2><button class="btn ghost icon" data-close aria-label="Close">✕</button></div><div id="favRow">'+starBtn(isFavV(g,vi),"data-favv",isFavV(g,vi)?"In your favorites":"Add to favorites")+'</div><div id="cmpList">'+
     VERSIONS.map(function(x){return'<div class="cmp" data-cv="'+x.id+'"><div class="row between"><span class="badge'+(x.id===S.version?" pri":"")+'">'+x.short+'</span><button class="btn ghost icon" data-copy="'+x.id+'" aria-label="Copy '+x.short+'">'+I.copy+'</button></div><p class="ctext muted small">Loading…</p></div>';}).join("")+'</div></div></div>';
   VERSIONS.forEach(function(x){getVersion(x.id).then(function(b){var t=chapterText(b,g)[vi]||"(not in this version)";var el=L.querySelector('[data-cv="'+x.id+'"] .ctext');if(el){el.className="ctext";el.style.fontSize="18px";el.textContent=t;}}).catch(function(){var el=L.querySelector('[data-cv="'+x.id+'"] .ctext');if(el)el.textContent="Not downloaded yet.";});});
   L.onclick=function(e){if(e.target.hasAttribute("data-close")||e.target.closest("button[data-close]")){L.innerHTML="";return;}
+    if(e.target.closest("[data-favv]")){var on=toggleFavV(g,vi);$("#favRow").innerHTML=starBtn(on,"data-favv",on?"In your favorites":"Add to favorites");toast(on?ref+" added to favorites":"Removed from favorites");
+      var mk=document.querySelector('#txt [data-verse="'+vi+'"] .vref')||document.querySelector('[data-pv="'+(r.c+1)+':'+(vi+1)+'"] .vref');if(mk&&route!=="favorites")mk.textContent=(on?"★ ":"")+mk.textContent.replace(/^★ /,"");
+      if(route==="favorites"&&!on){L.innerHTML="";render();}return;}
     var b=e.target.closest("button[data-copy]");if(b){var t=L.querySelector('[data-cv="'+b.dataset.copy+'"] .ctext').textContent;copyText(t+" — "+ref+" ("+VMAP[b.dataset.copy].short+")");}};
 }
 function navBar(g){
@@ -522,6 +528,43 @@ function markAndNext(g){var chs=chaptersFor(R.day),was=dayDone(R.day);toggleRead
   if(R.pos<chs.length-1){R.pos++;render();window.scrollTo(0,0);return;}
   if(dayDone(R.day)){if(!was)toast("Day "+(R.day+1)+" complete! Time to play.");G=null;GDAY=R.day;go("game");}
   else{R.pos=chs.findIndex(function(x){return !isRead(R.day,x);});toast("You still have unread chapters today.");render();}}
+
+/* ---------- FAVORITES ----------
+   S.favs = {v:[{g:chapterIndex,v:verseIndex,t:time}], c:[{g:chapterIndex,t:time}]} */
+function favs(){if(!S.favs||!Array.isArray(S.favs.v))S.favs={v:[],c:[]};return S.favs;}
+function isFavV(g,v){return favs().v.some(function(x){return x.g===g&&x.v===v;});}
+function isFavC(g){return favs().c.some(function(x){return x.g===g;});}
+function toggleFavV(g,v){var f=favs(),i=f.v.findIndex(function(x){return x.g===g&&x.v===v;});if(i<0)f.v.push({g:g,v:v,t:Date.now()});else f.v.splice(i,1);save();return i<0;}
+function toggleFavC(g){var f=favs(),i=f.c.findIndex(function(x){return x.g===g;});if(i<0)f.c.push({g:g,t:Date.now()});else f.c.splice(i,1);save();return i<0;}
+function chName(g){var r=refOf(g);return(r.b===18?"Psalm":BOOKS[r.b])+" "+(r.c+1);}
+function starBtn(on,attr,label){return'<button class="btn sm '+(on?"":"outline")+'" '+attr+' aria-pressed="'+on+'" style="'+(on?"background:var(--warning-soft);color:var(--warning)":"")+'">'+(on?"★ ":"☆ ")+label+'</button>';}
+var FV={tab:"v",back:"read"};
+function openFavs(from){FV.back=from||route;go("favorites");}
+function vFavs(v){var f=favs();
+  var sb=$("#subbar");sb.innerHTML=versionChips()+'<div class="sz"><button class="btn sm outline" data-sz="-1" aria-label="Smaller text">A−</button><button class="btn sm outline" data-sz="1" aria-label="Larger text">A+</button></div>';
+  sb.onclick=function(e){var b=e.target.closest("button");if(!b)return;if(b.dataset.ver&&b.dataset.ver!==S.version){S.version=b.dataset.ver;save();var y=window.scrollY;vFavs(v);window.scrollTo(0,y);}else if(b.dataset.sz){S.textSize=Math.max(14,Math.min(32,S.textSize+2*b.dataset.sz));save();applyTheme();}};
+  var vs=f.v.slice().sort(function(a,b){return a.g-b.g||a.v-b.v;}),cs=f.c.slice().sort(function(a,b){return a.g-b.g;});
+  var h='<section class="card" style="gap:10px"><div class="row" style="flex-wrap:nowrap"><button class="btn outline icon" data-fvback aria-label="Back">'+I.left+'</button><h2 class="grow">★ My favorites</h2></div>'+
+    '<div class="seg" role="group" aria-label="Show"><button data-fvtab="v" aria-pressed="'+(FV.tab==="v")+'">Verses ('+vs.length+')</button><button data-fvtab="c" aria-pressed="'+(FV.tab==="c")+'">Chapters &amp; Psalms ('+cs.length+')</button></div></section>';
+  if(FV.tab==="v"){
+    if(!vs.length)h+='<section class="card"><h3>No favorite verses yet</h3><p class="small muted">While reading, tap any verse, then tap <b>☆ Add to favorites</b>. It works in Read and Praise.</p></section>';
+    else{var groups=[];vs.forEach(function(x){var b=refOf(x.g).b,last=groups[groups.length-1];if(!last||last.b!==b){last={b:b,items:[]};groups.push(last);}last.items.push(x);});
+      h+=groups.map(function(gr){return'<article class="card pcard"><div class="phead"><h2>'+esc(BOOKS[gr.b])+'</h2></div>'+gr.items.map(function(x){return'<div class="verse" role="button" tabindex="0" data-fvv="'+x.g+':'+x.v+'"><span class="vref">★ '+esc(chName(x.g))+':'+(x.v+1)+'</span><span class="vtext" data-fvtext="'+x.g+':'+x.v+'">…</span></div>';}).join("")+'</article>';}).join("");}
+  } else {
+    if(!cs.length)h+='<section class="card"><h3>No favorite chapters yet</h3><p class="small muted">Tap <b>☆ Favorite</b> at the top of any chapter while reading, or on any Psalm in the Praise tab.</p></section>';
+    else h+='<section class="card" style="gap:0">'+cs.map(function(x){return'<div class="rv"><div class="row" style="flex-wrap:nowrap"><div class="grow" style="min-width:0"><b>★ '+esc(chName(x.g))+'</b><p class="small muted" data-fvfirst="'+x.g+'" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">…</p></div><button class="btn sm" data-fvread="'+x.g+'">Read</button><button class="btn sm outline" data-fvunc="'+x.g+'" aria-label="Remove '+esc(chName(x.g))+' from favorites">Remove</button></div></div>';}).join("")+'</section>';
+  }
+  v.innerHTML=h;centerChip();
+  var ver=S.version;getVersion(ver).then(function(books){if(route!=="favorites"||S.version!==ver)return;
+    document.querySelectorAll("[data-fvtext]").forEach(function(el){var p=el.dataset.fvtext.split(":");el.textContent=chapterText(books,+p[0])[+p[1]]||"(not in this version)";});
+    document.querySelectorAll("[data-fvfirst]").forEach(function(el){el.textContent=chapterText(books,+el.dataset.fvfirst)[0]||"";});});
+  v.onclick=function(e){var vv=e.target.closest("[data-fvv]");if(vv){var p=vv.dataset.fvv.split(":");compareSheet(+p[0],+p[1]);return;}
+    var b=e.target.closest("button");if(!b)return;
+    if(b.hasAttribute("data-fvback")){go(FV.back||"read");return;}
+    if(b.dataset.fvtab){FV.tab=b.dataset.fvtab;vFavs(v);return;}
+    if(b.dataset.fvread){var r=refOf(+b.dataset.fvread);R={mode:"free",b:r.b,c:r.c};go("read");return;}
+    if(b.dataset.fvunc){toggleFavC(+b.dataset.fvunc);toast("Removed from favorites");vFavs(v);}};
+}
 
 /* ---------- PRAISE ---------- */
 var PF={theme:"all",mode:"day",day:null};
@@ -556,7 +599,7 @@ function vPraise(v){
     else if(b.dataset.sz){var a2=topPraise();S.textSize=Math.max(14,Math.min(32,S.textSize+2*b.dataset.sz));save();applyTheme();scrollToPraise(a2);}};
   var k=praiseCount(),groups=[],tk=praiseToday(),dk=PF.day===null?tk:PF.day,dset=praiseSet(dk),isToday=dk===tk,pst8=pstate(),ppr=curPrayed(),dayMode=PF.mode==="day";
   PRAISE.forEach(function(p,i){if(dayMode){if(dset.indexOf(p[0])<0)return;}else if(PF.theme!=="all"&&p[3].indexOf(PF.theme)<0)return;var g=groups[groups.length-1];if(!g||g.ps!==p[0]){g={ps:p[0],items:[]};groups.push(g);}g.items.push(i);});
-  var seg='<div class="seg" role="group" aria-label="Show"><button data-pmode="day" aria-pressed="'+dayMode+'">'+PER_DAY+' a day</button><button data-pmode="all" aria-pressed="'+(!dayMode)+'">All '+k.psalms+' Psalms</button></div>';
+  var seg='<div class="row between" style="flex-wrap:nowrap;gap:8px"><div class="seg" role="group" aria-label="Show"><button data-pmode="day" aria-pressed="'+dayMode+'">'+PER_DAY+' a day</button><button data-pmode="all" aria-pressed="'+(!dayMode)+'">All '+k.psalms+'</button></div><button class="btn sm outline" data-openfavs>★ Favorites</button></div>';
   var h;
   if(dayMode){var dn=dset.filter(function(x){return ppr.indexOf(x)>=0;}).length;
     h='<section class="card" style="gap:10px">'+seg+'<div class="row between" style="flex-wrap:nowrap"><button class="btn outline icon" data-pday="-1" aria-label="Previous set">'+I.left+'</button><div style="text-align:center;min-width:0"><p class="small muted">'+(isToday?"Your current set":"Preview")+' · set '+(dk+1)+' of '+PCYCLE+'</p><h2>Psalms '+dset.join(", ")+'</h2></div><button class="btn outline icon" data-pday="1" aria-label="Next set">'+I.chev+'</button></div>'+
@@ -568,11 +611,13 @@ function vPraise(v){
     var tags={};g.items.forEach(function(i){PRAISE[i][3].split("").forEach(function(t){tags[t]=1;});});
     return'<article class="card pcard" id="ps-'+g.ps+'"><div class="phead"><div class="row between"><h2>Psalm '+g.ps+'</h2><span class="prefs">'+refs.join(", ")+'</span></div><div class="tags">'+Object.keys(THEMES).filter(function(t){return tags[t];}).map(function(t){return'<span class="badge tag-'+t+'">'+THEMES[t]+'</span>';}).join("")+'</div></div>'+
       g.items.map(function(i,j){var p=PRAISE[i],prevEnd=j?PRAISE[g.items[j-1]][2]:0;return(j&&p[1]>prevEnd+1?'<div class="gap">· · ·</div>':"")+'<div data-pass="'+i+'"><div class="spinner" role="status" aria-label="Loading"></div></div>';}).join("")+
-      '<div class="pfoot row">'+(dayMode&&isToday?(ppr.indexOf(g.ps)>=0?'<button class="btn sm" style="background:var(--success);color:#fff" data-pray="'+g.ps+'" aria-pressed="true">'+I.check+' Prayed</button>':'<button class="btn sm" data-pray="'+g.ps+'" aria-pressed="false">Mark as prayed</button>'):'')+'<button class="btn sm outline" data-readps="'+g.ps+'">Read all of Psalm '+g.ps+' '+I.chev+'</button></div></article>';}).join("");
+      '<div class="pfoot row">'+'<span data-pfavwrap="'+g.ps+'">'+starBtn(isFavC(gOf(18,g.ps-1)),'data-pfav="'+g.ps+'"',"Favorite")+'</span>'+(dayMode&&isToday?(ppr.indexOf(g.ps)>=0?'<button class="btn sm" style="background:var(--success);color:#fff" data-pray="'+g.ps+'" aria-pressed="true">'+I.check+' Prayed</button>':'<button class="btn sm" data-pray="'+g.ps+'" aria-pressed="false">Mark as prayed</button>'):'')+'<button class="btn sm outline" data-readps="'+g.ps+'">Read all of Psalm '+g.ps+' '+I.chev+'</button></div></article>';}).join("");
   v.innerHTML=h;fillPraise(PF.jump?PF.jump+":"+(PRAISE.find(function(p){return p[0]===PF.jump;})||[0,1])[1]:-1);PF.jump=null;centerChip();
   v.onclick=function(e){var vs=e.target.closest("[data-pv]");if(vs){var x=vs.dataset.pv.split(":");compareSheet(gOf(18,+x[0]-1),+x[1]-1);return;}
     var b=e.target.closest("button");if(!b)return;
     if(b.dataset.themeF){PF.theme=b.dataset.themeF;vPraise(v);window.scrollTo(0,0);}
+    else if(b.hasAttribute("data-openfavs")){openFavs("praise");}
+    else if(b.dataset.pfav){var ps=+b.dataset.pfav,gg=gOf(18,ps-1),on=toggleFavC(gg);var w=document.querySelector('[data-pfavwrap="'+ps+'"]');if(w)w.innerHTML=starBtn(on,'data-pfav="'+ps+'"',"Favorite");toast(on?"Psalm "+ps+" added to favorites":"Removed from favorites");}
     else if(b.dataset.pmode){PF.mode=b.dataset.pmode;PF.day=null;vPraise(v);window.scrollTo(0,0);}
     else if(b.dataset.pday!==undefined){var st=+b.dataset.pday;PF.day=st===0?null:(((PF.day===null?praiseToday():PF.day)+st)%PCYCLE+PCYCLE)%PCYCLE;if(PF.day===praiseToday())PF.day=null;vPraise(v);window.scrollTo(0,0);}
     else if(b.dataset.pray){var ps=+b.dataset.pray;togglePrayed(ps);var on=curPrayed().indexOf(ps)>=0;
@@ -583,7 +628,7 @@ function vPraise(v){
 function fillPraise(anchor){var ver=S.version;
   getVersion(ver).then(function(books){if(route!=="praise"||S.version!==ver)return;var ch=books[18];
     document.querySelectorAll("[data-pass]").forEach(function(el){var p=PRAISE[+el.dataset.pass],h="";
-      for(var vn=p[1];vn<=p[2];vn++){var t=(ch[p[0]-1]||[])[vn-1];if(t)h+='<div class="verse" role="button" tabindex="0" data-pv="'+p[0]+':'+vn+'"><span class="vref">Psalm '+p[0]+':'+vn+'</span><span class="vtext">'+esc(t)+'</span></div>';}
+      for(var vn=p[1];vn<=p[2];vn++){var t=(ch[p[0]-1]||[])[vn-1];if(t)h+='<div class="verse" role="button" tabindex="0" data-pv="'+p[0]+':'+vn+'"><span class="vref">'+(isFavV(gOf(18,p[0]-1),vn-1)?"★ ":"")+'Psalm '+p[0]+':'+vn+'</span><span class="vtext">'+esc(t)+'</span></div>';}
       el.innerHTML=h;});
     scrollToPraise(anchor);})
   .catch(function(){document.querySelectorAll("[data-pass]").forEach(function(el){el.innerHTML='<p class="muted small" style="padding:12px 16px">Could not load this version. Open the app once while online so it can save it.</p>';});});}
@@ -854,8 +899,16 @@ function vStats(v,common){
   v.onclick=function(e){common(e);};v.onchange=null;
 }
 
+/* What the group leader asked this member to do */
+function focusCard(){var f=S.focus;if(!f||!f.goals||!f.goals.length)return"";var t=todayD();ensureGoals();
+  var gs=f.goals.map(function(id){return S.goals.find(function(x){return x.id===id;})||DEF_GOALS.find(function(x){return x.id===id;});}).filter(Boolean);
+  var key=f.gid+":"+f.goals.join(","),ask=S.focusSeen!==key&&GL().some(function(g){return f.goals.indexOf(g.id)<0;});
+  return'<section class="card" style="border-color:var(--primary)"><div class="card-head"><div><p class="small muted">Group focus · '+esc(f.group)+'</p><h2>'+esc(f.by)+' asked you to do</h2></div></div><div>'+gs.map(function(g){return goalRow(g,t,true);}).join("")+'</div>'+
+    (ask?'<div class="alert info small"><div class="grow">Show only these on your Today screen? Your other goals keep their history and you can bring them back in Goals.<div class="row" style="margin-top:8px"><button class="btn sm" data-focusonly>Show only these</button><button class="btn sm outline" data-focuskeep>Keep all my goals</button></div></div></div>':'')+'</section>';}
+
 /* Today card for the spiritual plan, and a banner when last month's review is ready */
 function goalsTodayCard(){var t=todayD(),GS=GL(),n=dailyDoneCount(t);
+  if(S.focus&&S.focus.goals&&S.focus.goals.length&&GS.every(function(g){return S.focus.goals.indexOf(g.id)>=0;}))GS=[];
   var h='';
   var lm=t.getMonth()===0?[t.getFullYear()-1,11]:[t.getFullYear(),t.getMonth()-1],lmKey=lm[0]+"-"+lm[1];
   if(t.getDate()<=10&&S.reviewSeen!==lmKey&&GS.some(function(g){return goalMonth(g,lm[0],lm[1]).done>0;}))
@@ -864,6 +917,10 @@ function goalsTodayCard(){var t=todayD(),GS=GL(),n=dailyDoneCount(t);
   h+='<section class="card"><div class="card-head"><div><p class="small muted">Spiritual plan</p><h2>Today’s goals</h2></div><span class="badge'+(n===GS.length?" ok":"")+' tnum">'+n+'/'+GS.length+'</span></div><div>'+GS.map(function(g){return goalRow(g,t,true);}).join("")+'</div><button class="btn outline block" data-ggo="goals">Open my spiritual plan</button></section>';
   return h;}
 function goalsTodayClick(b){
+  if(b.hasAttribute("data-focusonly")){var f=S.focus;ensureGoals();S.goals.forEach(function(g){if(f.goals.indexOf(g.id)>=0)delete g.off;else g.off=true;});
+    f.goals.forEach(function(id){if(!S.goals.some(function(x){return x.id===id;})){var d=DEF_GOALS.find(function(x){return x.id===id;});if(d)S.goals.push(Object.assign({},d));}});
+    S.focusSeen=f.gid+":"+f.goals.join(",");save();render();toast("Showing only your group goals");return true;}
+  if(b.hasAttribute("data-focuskeep")){S.focusSeen=S.focus.gid+":"+S.focus.goals.join(",");save();render();return true;}
   if(b.dataset.gtog){toggleGoal(b.dataset.gtog,keyOf(todayD()));render();if(dailyDoneCount(todayD())===GL().length)toast("Every goal done today. Well done!");return true;}
   if(b.dataset.review){var p=b.dataset.review.split("-");GV.mode="review";GV.ym=[+p[0],+p[1]];go("goals");return true;}
   if(b.dataset.ggo){var w=b.dataset.ggo;
@@ -881,19 +938,21 @@ function goalsTodayClick(b){
 var SB_URL="https://kznwbbbvugdiqmmwpfyk.supabase.co",SB_KEY="sb_publishable_nTHyMPwvIYB0QND7tRMa6g_CnVnga1L";
 function sbReady(){return /^https:\/\/.+/.test(SB_URL)&&SB_KEY.length>20;}
 var SKEY="tb-sb-session",CKEY="tb-sb-cache";
-var FR={tab:"up",busy:false,note:"",recovery:false,pendingGroup:"",pendingBy:"",err:"",group:null,data:null,loadedAt:0,detail:null,confirm:null,pushState:"",pushedAt:null,
+var BUILTIN_IDS=["read","praise","qt","study","evang","fast","give","pray"];
+function builtinName(id){var d=DEF_GOALS.find(function(x){return x.id===id;});return d?d.short:id;}
+var FR={pendingGoals:[],tab:"up",busy:false,note:"",recovery:false,pendingGroup:"",pendingBy:"",err:"",group:null,data:null,loadedAt:0,detail:null,confirm:null,pushState:"",pushedAt:null,
   pendingCode:null,timer:null};
 var SESS=(function(){try{return JSON.parse(localStorage.getItem(SKEY)||"null");}catch(e){return null;}})();
-try{var pc=localStorage.getItem("tb-pending-join");if(pc){var pj=pc.charAt(0)==="{"?JSON.parse(pc):{c:pc};FR.pendingCode=pj.c;FR.pendingGroup=pj.g||"";FR.pendingBy=pj.b||"";}var pa=localStorage.getItem("tb-pushed-at");if(pa)FR.pushedAt=pa;}catch(e){}
-function clearPending(){FR.pendingCode=null;FR.pendingGroup="";FR.pendingBy="";try{localStorage.removeItem("tb-pending-join");}catch(e){}}
+try{var pc=localStorage.getItem("tb-pending-join");if(pc){var pj=pc.charAt(0)==="{"?JSON.parse(pc):{c:pc};FR.pendingCode=pj.c;FR.pendingGroup=pj.g||"";FR.pendingBy=pj.b||"";FR.pendingGoals=pj.gl||[];}var pa=localStorage.getItem("tb-pushed-at");if(pa)FR.pushedAt=pa;}catch(e){}
+function clearPending(){FR.pendingCode=null;FR.pendingGroup="";FR.pendingBy="";FR.pendingGoals=[];try{localStorage.removeItem("tb-pending-join");}catch(e){}}
 /* Links that open the app: an invite (#join-CODE~group~name) or a password reset from Supabase (#access_token=...&type=recovery) */
 var FR_RECOVERY=null;
 /* if the app is already open when an invite or reset link is tapped, start again so the link is read */
 window.addEventListener("hashchange",function(){if(/^#join-|access_token=|error_description=/.test(location.hash||""))location.reload();});
-(function(){var hsh=location.hash||"",m=/^#join-([A-Za-z0-9]{6})(?:~([^~]*)~(.*))?$/.exec(hsh);
+(function(){var hsh=location.hash||"",m=/^#join-([A-Za-z0-9]{6})(?:~([^~]*)~([^~]*)(?:~([a-z,]*))?)?$/.exec(hsh);
   function dec(x){try{return decodeURIComponent(x||"").slice(0,60);}catch(e){return"";}}
   function clearHash(){try{history.replaceState(history.state,"",location.pathname+location.search);}catch(e){}}
-  if(m){FR.pendingCode=m[1].toUpperCase();FR.pendingGroup=dec(m[2]);FR.pendingBy=dec(m[3]);try{localStorage.setItem("tb-pending-join",JSON.stringify({c:FR.pendingCode,g:FR.pendingGroup,b:FR.pendingBy}));}catch(e){}clearHash();return;}
+  if(m){FR.pendingCode=m[1].toUpperCase();FR.pendingGroup=dec(m[2]);FR.pendingBy=dec(m[3]);FR.pendingGoals=(m[4]||"").split(",").filter(function(x){return BUILTIN_IDS.indexOf(x)>=0;});try{localStorage.setItem("tb-pending-join",JSON.stringify({c:FR.pendingCode,g:FR.pendingGroup,b:FR.pendingBy,gl:FR.pendingGoals}));}catch(e){}clearHash();return;}
   if(/access_token=/.test(hsh)||/error_description=/.test(hsh)){var q={};hsh.slice(1).split("&").forEach(function(kv){var i=kv.indexOf("=");if(i>0)q[kv.slice(0,i)]=dec(kv.slice(i+1).replace(/\+/g," "));});clearHash();
     if(q.error_description){FR_RECOVERY={error:q.error_description};return;}
     if(q.type==="recovery"&&q.access_token)FR_RECOVERY={access_token:q.access_token,refresh_token:q.refresh_token,expires_in:+q.expires_in||3600};}})();
@@ -983,18 +1042,25 @@ function frLoad(silent){if(!SESS||!sbReady()||!myId())return Promise.resolve();
   if(!navigator.onLine){FR.data=FR.data||readCache();if(!silent&&route==="friends")render();return Promise.resolve();}
   if(!silent){FR.busy=true;}
   var uid=myId();
-  return sb("/rest/v1/members?select=group_id,role,groups(id,name,invite_code,visibility,owner)&user_id=eq."+uid).then(function(mine){
-    var groups=(mine||[]).filter(function(m){return m.groups;}).map(function(m){return{id:m.group_id,role:m.role,name:m.groups.name,code:m.groups.invite_code,vis:m.groups.visibility,owner:m.groups.owner};});
+  return selWithGoals("/rest/v1/members?select=group_id,role,goals,groups(id,name,invite_code,visibility,owner)&user_id=eq."+uid,"/rest/v1/members?select=group_id,role,groups(id,name,invite_code,visibility,owner)&user_id=eq."+uid).then(function(mine){
+    var groups=(mine||[]).filter(function(m){return m.groups;}).map(function(m){return{id:m.group_id,role:m.role,name:m.groups.name,code:m.groups.invite_code,vis:m.groups.visibility,owner:m.groups.owner,mygoals:m.goals||null};});
     groups.sort(function(a,b){return a.name.localeCompare(b.name);});
     if(!groups.length)return{groups:[],members:[],progress:{},profiles:{}};
     var g=groups.find(function(x){return x.id===FR.group;})||(FR.newGroupName&&groups.find(function(x){return x.name===FR.newGroupName&&x.role==="owner";}))||groups[0];FR.group=g.id;FR.newGroupName=null;
-    return sb("/rest/v1/members?select=user_id,role,joined_at&group_id=eq."+g.id).then(function(mem){
+    return selWithGoals("/rest/v1/members?select=user_id,role,joined_at,goals&group_id=eq."+g.id,"/rest/v1/members?select=user_id,role,joined_at&group_id=eq."+g.id).then(function(mem){
       var ids=(mem||[]).map(function(m){return m.user_id;}),list="("+ids.join(",")+")";
       return Promise.all([sb("/rest/v1/profiles?select=id,name&id=in."+list),sb("/rest/v1/progress?select=user_id,data,updated_at&user_id=in."+list)]).then(function(res){
         var prof={},prog={};(res[0]||[]).forEach(function(p){prof[p.id]=p.name;});(res[1]||[]).forEach(function(p){prog[p.user_id]=p;});
         return{groups:groups,members:mem||[],progress:prog,profiles:prof};});});
-  }).then(function(d){FR.data=d;FR.loadedAt=Date.now();FR.err="";FR.busy=false;writeCache(d);if(route==="friends")render();})
+  }).then(function(d){FR.data=d;FR.loadedAt=Date.now();FR.err="";FR.busy=false;writeCache(d);updateFocus(d);if(route==="friends"||route==="today")render();})
   .catch(function(e){FR.busy=false;FR.err=e.message;FR.data=FR.data||readCache();if(route==="friends")render();});}
+/* members.goals arrives with database update 2; until then Friends keeps working without it */
+function selWithGoals(withG,withoutG){if(FR.noGoalsCol)return sb(withoutG);
+  return sb(withG).catch(function(e){if(/goals/.test(e.message)&&(e.code==="42703"||e.code==="PGRST100"||/does not exist|could not find/i.test(e.message))){FR.noGoalsCol=true;return sb(withoutG);}throw e;});}
+/* what my group leader asked me to focus on (shown on Today) */
+function updateFocus(d){var g=d.groups.find(function(x){return x.id===FR.group;})||d.groups[0],f=null;
+  if(g&&g.role==="member"&&g.mygoals&&g.mygoals.length)f={gid:g.id,group:g.name,by:d.profiles[g.owner]||"Your group leader",goals:g.mygoals.filter(function(x){return BUILTIN_IDS.indexOf(x)>=0;})};
+  if(JSON.stringify(f)!==JSON.stringify(S.focus||null)){S.focus=f;save();}}
 function afterSignIn(name){var uid=myId();
   var nm=(name||S.myName||"").trim();if(nm&&nm!==S.myName){S.myName=nm;save();}
   return sb("/rest/v1/profiles?on_conflict=id",{method:"POST",prefer:"resolution=merge-duplicates,return=minimal",body:{id:uid,name:S.myName||SESS.user.email.split("@")[0],updated_at:new Date().toISOString()}})
@@ -1002,17 +1068,23 @@ function afterSignIn(name){var uid=myId();
     .then(function(){if(FR.pendingCode)return joinCode(FR.pendingCode,true);})
     .then(function(){return frLoad();});}
 function joinCode(code,auto){code=(code||"").trim().toUpperCase();if(!/^[A-Z0-9]{6}$/.test(code)){toast("Invite codes have 6 letters and numbers");return Promise.resolve();}
-  return sb("/rest/v1/rpc/join_group",{method:"POST",body:{code:code}}).then(function(gid){FR.group=gid;clearPending();toast("You joined the group");})
+  var gl=code===FR.pendingCode&&FR.pendingGoals&&FR.pendingGoals.length?FR.pendingGoals:null;
+  return sb("/rest/v1/rpc/join_group",{method:"POST",body:gl?{code:code,goals:gl}:{code:code}})
+    .catch(function(e){if(gl&&(e.code==="PGRST202"||/could not find the function/i.test(e.message)))return sb("/rest/v1/rpc/join_group",{method:"POST",body:{code:code}});throw e;})
+    .then(function(gid){FR.group=gid;clearPending();toast("You joined the group");})
     .catch(function(e){if(auto)clearPending();toast(/not found/i.test(e.message)?"That invite code wasn’t found. Check it with the group leader.":e.message);});}
 
 /* ----- screens ----- */
 function memberChip(x){var v=x.today,c=v===1?"ok":v>0?"warn":"";return'<span class="badge '+c+'" title="'+esc(x.n)+'">'+(v===1?"✓ ":v>0?"½ ":"")+esc(x.n)+'</span>';}
-function memberCard(m,g,me){var p=FR.data.progress[m.user_id],name=FR.data.profiles[m.user_id]||"Friend",d=p&&p.data,isMe=m.user_id===me;
+function forMember(m,d){if(!d||!m.goals||!m.goals.length)return d;var keep=function(id){return m.goals.indexOf(id)>=0;};
+  return Object.assign({},d,{goals:d.goals.filter(function(x){return keep(x.id);}),read:keep("read")?d.read:null,praise:keep("praise")?d.praise:null,topics:keep("study")?d.topics:null});}
+function memberCard(m,g,me){var p=FR.data.progress[m.user_id],name=FR.data.profiles[m.user_id]||"Friend",d=forMember(m,p&&p.data),isMe=m.user_id===me;
   var role=m.role==="owner"?'<span class="badge pri">Leader</span>':m.role==="admin"?'<span class="badge pri">Admin</span>':'';
-  var h='<button class="card" style="text-align:left;cursor:pointer;width:100%" data-fmember="'+m.user_id+'"'+(d?'':' disabled')+'><div class="row between" style="flex-wrap:nowrap"><div class="row" style="gap:8px;flex-wrap:nowrap;min-width:0"><b style="font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(name)+(isMe?" (you)":"")+'</b>'+role+'</div>'+(d?'<span class="small muted" style="white-space:nowrap">'+ago(p.updated_at)+'</span>':'')+'</div>';
-  if(!d)return h+'<p class="small muted">'+(p===undefined&&!isMe&&g.role==="member"&&g.vis==="leader"?"Only the leader and admins can see members’ progress.":"No progress shared yet.")+'</p></button>';
+  var h='<button class="card" style="text-align:left;cursor:pointer;width:100%" data-fmember="'+m.user_id+'"'+(d||(g.role==="owner"&&!isMe)?'':' disabled')+'><div class="row between" style="flex-wrap:nowrap"><div class="row" style="gap:8px;flex-wrap:nowrap;min-width:0"><b style="font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(name)+(isMe?" (you)":"")+'</b>'+role+'</div>'+(d?'<span class="small muted" style="white-space:nowrap">'+ago(p.updated_at)+'</span>':'')+'</div>';
+  if(!d)return h+(m.goals&&m.goals.length&&!isMe?'<p class="small muted">Goals: '+m.goals.map(builtinName).map(esc).join(", ")+'</p>':'')+'<p class="small muted">'+(p===undefined&&!isMe&&g.role==="member"&&g.vis==="leader"?"Only the leader and admins can see members’ progress.":"No progress shared yet.")+'</p></button>';
   var today=d.date===keyOf(todayD());
   h+='<p class="small muted">'+(today?"Today":"Last active "+fmt(parseD(d.date),{weekday:"short",month:"short",day:"numeric"}))+(d.month!==null&&d.month!==undefined?' · this month '+d.month+'%':'')+'</p>';
+  if(m.goals&&m.goals.length&&!isMe)h+='<p class="small muted">Goals: '+m.goals.map(builtinName).map(esc).join(", ")+'</p>';
   if(today&&d.goals.length)h+='<div class="tags">'+d.goals.map(memberChip).join("")+'</div>';
   var bits=[];if(d.read&&d.read.todayTotal)bits.push("Reading "+(today?d.read.todayDone:0)+"/"+d.read.todayTotal+(d.read.behind?" · "+d.read.behind+" days behind":""));
   if(d.praise)bits.push("Praise "+(today?d.praise.prayed:"–")+"/"+d.praise.total+" (set "+d.praise.set+")");
@@ -1020,9 +1092,12 @@ function memberCard(m,g,me){var p=FR.data.progress[m.user_id],name=FR.data.profi
   if(qt&&qt.cur)bits.push("Quiet time streak "+qt.cur);if(pr&&pr.cur)bits.push("Prayer streak "+pr.cur);
   if(bits.length)h+='<p class="small">'+bits.map(esc).join(" · ")+'</p>';
   return h+'</button>';}
-function memberSheet(uid){var g=FR.data.groups.find(function(x){return x.id===FR.group;}),m=FR.data.members.find(function(x){return x.user_id===uid;}),p=FR.data.progress[uid],d=p&&p.data,name=FR.data.profiles[uid]||"Friend",isMe=uid===myId();
-  if(!d)return;var L=$("#layer");
-  function draw(){var h='<div class="card-head"><div><p class="small muted">'+esc(d.plan||"")+' · updated '+ago(p.updated_at)+'</p><h2>'+esc(name)+(isMe?" (you)":"")+'</h2></div><button class="btn ghost icon" data-close aria-label="Close">✕</button></div>';
+function memberSheet(uid){var g=FR.data.groups.find(function(x){return x.id===FR.group;}),m=FR.data.members.find(function(x){return x.user_id===uid;}),p=FR.data.progress[uid],d=forMember(m,p&&p.data),name=FR.data.profiles[uid]||"Friend",isMe=uid===myId();
+  var canEdit=g.role==="owner"&&!isMe;if(!d&&!canEdit)return;var L=$("#layer");FR.editGoals=(m.goals&&m.goals.length?m.goals:BUILTIN_IDS).slice();
+  function draw(){var h='<div class="card-head"><div><p class="small muted">'+(d?esc(d.plan||"")+' · updated '+ago(p.updated_at):"Hasn’t shared progress yet")+'</p><h2>'+esc(name)+(isMe?" (you)":"")+'</h2></div><button class="btn ghost icon" data-close aria-label="Close">✕</button></div>';
+    if(canEdit)h+=FR.noGoalsCol?'<div class="alert warn small"><div>To choose goals for each friend, run <b>supabase-update-2.sql</b> in Supabase first.</div></div>':
+      '<div style="display:flex;flex-direction:column;gap:8px"><b class="small">What '+esc(name)+' does</b><p class="small muted">Pick the goals for '+esc(name)+'. You’ll follow only these, and they’ll see them on their Today screen as their group focus.</p><div class="pfilters" role="group" aria-label="Goals for '+esc(name)+'">'+BUILTIN_IDS.map(function(id){return'<button class="chip" data-fgoal="'+id+'" aria-pressed="'+(FR.editGoals.indexOf(id)>=0)+'">'+esc(builtinName(id))+'</button>';}).join("")+'</div><div><button class="btn sm" data-fsavegoals>Save goals</button></div></div><div class="sep"></div>';
+    if(d){
     var week=[];for(var i=6;i>=0;i--){var dd=new Date(parseD(d.date));dd.setDate(dd.getDate()-i);week.push(dd);}
     h+='<div><b class="small">Last 7 days</b><div style="overflow-x:auto"><table class="small" style="border-collapse:collapse;margin-top:6px;width:100%"><tr><td></td>'+week.map(function(x){return'<td style="text-align:center;color:var(--muted-foreground);padding:2px">'+x.toLocaleDateString(undefined,{weekday:"narrow"})+'</td>';}).join("")+'</tr>'+
       d.goals.map(function(x){return'<tr><td style="padding:3px 8px 3px 0;white-space:nowrap">'+esc(x.n)+'</td>'+x.week.map(function(v){return'<td style="padding:2px"><i class="gd '+(v===null?"na":v===1?"on":v>0?"half":"")+'" style="display:block;width:18px;height:18px;margin:auto"></i></td>';}).join("")+'</tr>';}).join("")+'</table></div></div>';
@@ -1032,7 +1107,7 @@ function memberSheet(uid){var g=FR.data.groups.find(function(x){return x.id===FR
     if(tot.length)h+='<div class="stats">'+tot.map(function(x){return'<div class="stat"><b>'+x[0]+'</b><span>'+x[1]+'</span></div>';}).join("")+'</div>';
     var st=d.goals.filter(function(x){return x.cur!==null;});
     if(st.length)h+='<div><b class="small">Streaks</b>'+st.map(function(x){return'<div class="row between small" style="flex-wrap:nowrap;margin-top:4px"><span>'+esc(x.n)+'</span><span class="tnum"><b>'+x.cur+'</b> now · best <b>'+x.best+'</b></span></div>';}).join("")+'</div>';
-    if(d.topics&&d.topics.length)h+='<div><b class="small">Topical study</b><p class="small">'+d.topics.map(function(x){return esc(x.n)+": "+x.c+" session"+(x.c===1?"":"s")+(x.done?" ✓":"");}).join("<br>")+'</p></div>';
+    if(d.topics&&d.topics.length)h+='<div><b class="small">Topical study</b><p class="small">'+d.topics.map(function(x){return esc(x.n)+": "+x.c+" session"+(x.c===1?"":"s")+(x.done?" ✓":"");}).join("<br>")+'</p></div>';}
     if(g.role==="owner"&&!isMe){h+='<div class="sep"></div><div class="row"><button class="btn sm outline" data-frole="'+(m.role==="admin"?"member":"admin")+'">'+(m.role==="admin"?"Remove admin":"Make admin")+'</button><button class="btn sm outline" style="color:var(--destructive)" data-fremove>Remove from group</button></div>'+
       '<p class="small muted">Admins can see everyone’s progress, like you.</p>';
       if(FR.confirm==="remove")h+='<div class="alert warn small"><div class="grow">Remove '+esc(name)+' from '+esc(g.name)+'?<div class="row" style="margin-top:8px"><button class="btn sm" style="background:var(--destructive);color:#fff" data-fremoveok>Remove</button><button class="btn sm outline" data-fcancel>Cancel</button></div></div></div>';}
@@ -1040,11 +1115,15 @@ function memberSheet(uid){var g=FR.data.groups.find(function(x){return x.id===FR
   draw();
   L.onclick=function(e){if(e.target.hasAttribute("data-close")||e.target.closest("button[data-close]")){L.innerHTML="";FR.confirm=null;return;}var b=e.target.closest("button");if(!b)return;
     if(b.dataset.frole){sb("/rest/v1/members?group_id=eq."+g.id+"&user_id=eq."+uid,{method:"PATCH",prefer:"return=minimal",body:{role:b.dataset.frole}}).then(function(){toast(b.dataset.frole==="admin"?name+" is now an admin":name+" is no longer an admin");L.innerHTML="";frLoad();}).catch(function(er){toast(er.message);});}
+    else if(b.dataset.fgoal){var id=b.dataset.fgoal,i=FR.editGoals.indexOf(id);if(i<0)FR.editGoals.push(id);else if(FR.editGoals.length>1)FR.editGoals.splice(i,1);else{toast("Keep at least one goal");return;}draw();}
+    else if(b.hasAttribute("data-fsavegoals")){var gl=BUILTIN_IDS.filter(function(x){return FR.editGoals.indexOf(x)>=0;}),all=gl.length===BUILTIN_IDS.length;
+      sb("/rest/v1/members?group_id=eq."+g.id+"&user_id=eq."+uid,{method:"PATCH",prefer:"return=minimal",body:{goals:all?null:gl}}).then(function(){toast(all?name+" now does all goals":name+"’s goals saved: "+gl.map(builtinName).join(", "));L.innerHTML="";frLoad();}).catch(function(er){toast(er.message);});}
     else if(b.hasAttribute("data-fremove")){FR.confirm="remove";draw();}
     else if(b.hasAttribute("data-fcancel")){FR.confirm=null;draw();}
     else if(b.hasAttribute("data-fremoveok")){sb("/rest/v1/members?group_id=eq."+g.id+"&user_id=eq."+uid,{method:"DELETE",prefer:"return=minimal"}).then(function(){toast(name+" was removed");FR.confirm=null;L.innerHTML="";frLoad();}).catch(function(er){toast(er.message);});}};}
-function inviteLink(g){return location.origin+location.pathname+"#join-"+g.code+"~"+encodeURIComponent(g.name)+"~"+encodeURIComponent(S.myName||"");}
-function inviteText(g){return(S.myName?S.myName+" invited you":"You’re invited")+" to join the Bible reading group \u201c"+g.name+"\u201d on Through the Bible.\n\n1. Open this link in Chrome: "+inviteLink(g)+"\n2. Tap \u22ee then \u201cInstall app\u201d (or \u201cAdd to Home screen\u201d)\n3. Open the app, create your account, and you’ll join the group straight away\n\nInvite code (if asked): "+g.code;}
+function inviteGoals(){var a=(S.inviteGoals||BUILTIN_IDS).filter(function(x){return BUILTIN_IDS.indexOf(x)>=0;});return a.length?a:BUILTIN_IDS.slice();}
+function inviteLink(g){var gl=inviteGoals();return location.origin+location.pathname+"#join-"+g.code+"~"+encodeURIComponent(g.name)+"~"+encodeURIComponent(S.myName||"")+(gl.length<BUILTIN_IDS.length?"~"+gl.join(","):"");}
+function inviteText(g){return(S.myName?S.myName+" invited you":"You’re invited")+" to join the Bible reading group \u201c"+g.name+"\u201d on Through the Bible.\n\n1. Open this link in Chrome: "+inviteLink(g)+"\n2. Tap \u22ee then \u201cInstall app\u201d (or \u201cAdd to Home screen\u201d)\n3. Open the app, create your account, and you’ll join the group straight away"+(inviteGoals().length<BUILTIN_IDS.length?"\n\nIn this group you’ll do: "+inviteGoals().map(builtinName).join(", "):"")+"\n\nInvite code (if asked): "+g.code;}
 var REFRESH_SVG='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>';
 function stepsCard(){return'<section class="card" style="gap:10px"><h2>Read and pray together</h2><p class="small muted">Invite friends to a group and follow each other’s Bible reading, praise Psalms, quiet time and prayer, live.</p>'+
   '<ol class="small" style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px"><li><b>Create your account</b> below. You only do this once.</li><li><b>Invite friends</b> with a link on WhatsApp, or join a friend’s group.</li><li><b>See each other’s progress</b> here, updated by itself. Everyone chooses what they share.</li></ol></section>';}
@@ -1102,6 +1181,7 @@ function vFriends(v){
     if(D.groups.length>1)h+='<div class="pfilters" role="group" aria-label="Your groups">'+D.groups.map(function(x){return'<button class="chip" data-fgroup="'+x.id+'" aria-pressed="'+(x.id===g.id)+'">'+esc(x.name)+'</button>';}).join("")+'</div>';
     var owner=g.role==="owner",lead=g.role!=="member",seeAll=lead||g.vis==="all",others=D.members.length-1;
     if(lead)h+='<section class="card" style="gap:10px"><p class="small muted">'+(owner?"Your group":"You’re an admin of")+'</p><h2>Invite friends to \u201c'+esc(g.name)+'\u201d</h2><p class="small muted">Send the link on WhatsApp. When a friend opens it, installs the app and creates an account, they join your group and appear below.</p>'+
+      (owner?'<div style="display:flex;flex-direction:column;gap:6px"><b class="small">What will invited friends do?</b><div class="pfilters" role="group" aria-label="Goals for invited friends">'+BUILTIN_IDS.map(function(id){return'<button class="chip" data-figoal="'+id+'" aria-pressed="'+(inviteGoals().indexOf(id)>=0)+'">'+esc(builtinName(id))+'</button>';}).join("")+'</div><p class="small muted">'+(inviteGoals().length===BUILTIN_IDS.length?"All goals. Tap to choose only some, for example just Praise Psalms.":"Friends who join with this link do: "+inviteGoals().map(builtinName).join(", ")+". You can change it for each person later.")+'</p>'+(FR.noGoalsCol?'<p class="small" style="color:var(--warning)">Run <b>supabase-update-2.sql</b> in Supabase for this to take effect.</p>':'')+'</div>':'')+
       '<button class="btn block" data-finvite>Share invite link</button><div class="row"><button class="btn sm outline" data-fcopylink>Copy link</button><span class="small muted">Code: <b class="tnum" style="letter-spacing:.1em">'+esc(g.code)+'</b></span></div></section>';
     else h+='<section class="card" style="gap:6px"><p class="small muted">Your group</p><h2>'+esc(g.name)+'</h2><p class="small muted">'+(seeAll?"Everyone in this group can see each other’s progress.":"Your group leader sees your progress. Choose what you share at the bottom of this screen.")+'</p></section>';
     h+='<div class="row between" style="flex-wrap:nowrap"><div><h3>'+(seeAll?"Members’ progress":"Members")+' ('+D.members.length+')</h3><p class="small muted" id="frStatus">'+esc(frStatusText())+'</p></div><button class="btn outline icon" data-frefresh aria-label="Refresh">'+REFRESH_SVG+'</button></div>';
@@ -1132,6 +1212,7 @@ function vFriends(v){
     if(b.hasAttribute("data-finvite")){var txt=inviteText(g);
       if(navigator.share){navigator.share({title:"Join "+g.name,text:txt}).catch(function(){});}
       else{try{navigator.clipboard.writeText(txt).then(function(){toast("Invite copied. Paste it in WhatsApp.");},function(){toast("Invite code: "+g.code);});}catch(er){toast("Invite code: "+g.code);}}return;}
+    if(b.dataset.figoal){var cur=inviteGoals(),id=b.dataset.figoal,i=cur.indexOf(id);if(i<0)cur.push(id);else if(cur.length>1)cur.splice(i,1);else{toast("Keep at least one goal");return;}S.inviteGoals=BUILTIN_IDS.filter(function(x){return cur.indexOf(x)>=0;});save();var y=window.scrollY;vFriends(v);window.scrollTo(0,y);return;}
     if(b.hasAttribute("data-fcopylink")){try{navigator.clipboard.writeText(inviteText(g)).then(function(){toast("Invite copied. Paste it in WhatsApp.");},function(){toast("Invite code: "+g.code);});}catch(er){toast("Invite code: "+g.code);}return;}
     if(b.hasAttribute("data-fcreate")){createGroup($("#gName").value.trim());return;}
     if(b.hasAttribute("data-fcreate2")){createGroup($("#gName2").value.trim());return;}
@@ -1397,7 +1478,7 @@ if(S.chosen&&FR.pendingCode)route="friends";
 if(FR_RECOVERY){if(FR_RECOVERY.error){setTimeout(function(){toast("That link didn’t work: "+FR_RECOVERY.error+". Ask for a new reset link.");},500);}
   else{setSess({access_token:FR_RECOVERY.access_token,refresh_token:FR_RECOVERY.refresh_token,expires_at:Math.floor(Date.now()/1000)+FR_RECOVERY.expires_in,user:{id:"",email:""}});FR.recovery=true;if(S.chosen)route="friends";
     sb("/auth/v1/user").then(function(u){SESS.user={id:u.id,email:u.email};setSess(SESS);if(route==="friends")render();}).catch(function(){});}}
-render();scheduleInApp();if(SESS&&IS_PWA)setTimeout(function(){pushNow();},3000);reminderBanner();
+render();scheduleInApp();if(SESS&&IS_PWA)setTimeout(function(){pushNow();frLoad(true);},3000);reminderBanner();
 netChanged();setTimeout(silentUpdate,5000);setInterval(silentUpdate,30*60*1000);
 if(canCache()){try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}catch(e){}
   checkSaved().then(function(){getVersion(S.version).catch(function(){}).then(function(){if(navigator.onLine)saveAllOffline();});});}
