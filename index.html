@@ -168,6 +168,7 @@ textarea.input{min-height:90px;padding:10px 12px;resize:vertical}
 .sumbox.best{background:var(--success-soft)}
 .sumbox.work{background:var(--warning-soft)}
 .sumbox ul{margin:4px 0 0;padding-left:18px}
+.notetext{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
 .readnav{position:sticky;bottom:calc(62px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;background:var(--background);padding-block:10px;border-top:1px solid var(--border)}
 .picker{display:grid;grid-template-columns:1fr 110px;gap:8px}
 /* plan picker */
@@ -273,7 +274,7 @@ function refName(g){var r=refOf(g);return BOOKS[r.b]+" "+(r.c+1);}
 
 /* ---------- storage ---------- */
 var KEY="throughbible:v2";
-var defaults={chosen:false,plan:4,start:"2027-01-01",version:"kjv",theme:"system",textSize:20,read:{},game:{},prayed:{},praiseStart:null,pset:null,praiseLog:[],log:{},reviewSeen:null,goalsStart:null,goals:null,topics:null,favs:null,focus:null,focusSeen:null,inviteGoals:null,remind:"20:00",reminders:null,notify:false,last:{b:0,c:0}};
+var defaults={chosen:false,plan:4,start:"2027-01-01",version:"kjv",theme:"system",textSize:20,read:{},game:{},prayed:{},praiseStart:null,pset:null,praiseLog:[],log:{},reviewSeen:null,goalsStart:null,goals:null,topics:null,favs:null,notes:null,focus:null,focusSeen:null,inviteGoals:null,remind:"20:00",reminders:null,notify:false,last:{b:0,c:0}};
 var SLOTS=[{id:"morning",name:"Morning",def:"07:00"},{id:"afternoon",name:"Afternoon",def:"13:00"},{id:"evening",name:"Evening",def:"20:00"}];
 var S=load();
 function load(){var o=null;
@@ -397,8 +398,8 @@ $("#settingsBtn").onclick=function(){if(!S.chosen){toast("Pick a reading plan fi
 $("#tabs").onclick=function(e){var b=e.target.closest("button");if(!b)return;if(!S.chosen){toast("Pick a reading plan first");return;}if(b.dataset.tab==="game"){G=null;GDAY=null;}go(b.dataset.tab);};
 function render(){renderTabs();var v=$("#view");v.onclick=null;v.onchange=null;v.onkeydown=null;v.oninput=null;$("#subbar").hidden=!(S.chosen&&(route==="read"||route==="praise"||route==="favorites"));
   if(!S.chosen){$("#title").textContent="Choose your plan";return vChoose(v);}
-  $("#title").textContent={today:"Today",read:"Read",praise:"Praise",favorites:"Favorites",goals:"Spiritual Plan",plan:"My Plan",game:"Daily Game",friends:"Friends",settings:"Settings"}[route];
-  ({today:vToday,read:vRead,praise:vPraise,favorites:vFavs,goals:vGoals,plan:vPlan,game:vGame,friends:vFriends,settings:vSettings})[route](v);}
+  $("#title").textContent={today:"Today",read:"Read",praise:"Praise",favorites:"Favorites",notes:"My Notes",goals:"Spiritual Plan",plan:"My Plan",game:"Daily Game",friends:"Friends",settings:"Settings"}[route];
+  ({today:vToday,read:vRead,praise:vPraise,favorites:vFavs,notes:vNotes,goals:vGoals,plan:vPlan,game:vGame,friends:vFriends,settings:vSettings})[route](v);}
 
 /* ---------- plan picker ---------- */
 function planCards(sel){return'<div class="plans" role="group" aria-label="Reading plans">'+[4,3,2,1].map(function(n){var p=PLAN_INFO[n],avg=Math.round(TOTAL_CH/p.L*10)/10,dn=planDaysDone(n);
@@ -435,7 +436,8 @@ function vToday(v){
     var gm=gameMap()[d];
     h+=doneN===chs.length?'<button class="btn block" data-play="'+d+'">'+(gm?"Play today’s game again · best "+gm.best:"Play today’s game")+'</button>'
       :'<button class="btn block" data-start="'+(next===undefined?chs[0]:next)+'">'+(doneN?"Continue reading":"Start reading")+'</button>';
-    h+='</section>';}
+    h+='</section>';
+    h+='<section class="card" style="gap:8px"><div class="row between" style="flex-wrap:nowrap"><h3>My notes · Day '+(d+1)+'</h3><button class="btn sm outline" data-allnotes>All notes</button></div><p class="small muted">'+(doneN===chs.length?"Well done! What did you learn today?":"Write while you read, or when you finish: what stood out, a lesson, a prayer.")+'</p>'+noteArea(d,"note-today",4)+'</section>';}
   var pk=praiseToday(),pset=praiseSet(pk),ppr=curPrayed(),pdone=pset.filter(function(x){return ppr.indexOf(x)>=0;}).length,pst=praiseStreak();
   h+='<section class="card"><div class="card-head"><div><p class="small muted">Praise Psalms · set '+(pk+1)+' of '+PCYCLE+'</p><h2>Today’s '+pset.length+' praise Psalms</h2></div><span class="badge'+(pdone===pset.length?" ok":"")+' tnum">'+pdone+'/'+pset.length+'</span></div>'+
     '<div class="progress'+(pdone===pset.length?" ok":"")+'"><i style="width:'+Math.round(pdone/pset.length*100)+'%"></i></div>'+
@@ -454,6 +456,7 @@ function vToday(v){
   v.innerHTML=h;
   v.onclick=function(e){var b=e.target.closest("button");if(!b)return;
     if(goalsTodayClick(b))return;
+    if(b.hasAttribute("data-allnotes")){openNotes("today");return;}
     if(b.dataset.tog){toggleRead(d,+b.dataset.tog);if(dayDone(d))toast("Day "+(d+1)+" complete! Well done.");render();}
     else if(b.dataset.open||b.dataset.start){var g=+(b.dataset.open||b.dataset.start);R={mode:"plan",day:d,pos:chs.indexOf(g)};go("read");}
     else if(b.dataset.catch){var cd=+b.dataset.catch,cc=chaptersFor(cd),nx=cc.find(function(g){return !isRead(cd,g);});R={mode:"plan",day:cd,pos:Math.max(0,cc.indexOf(nx))};go("read");}
@@ -526,7 +529,7 @@ function navBar(g){
 function navigate(dir,g){if(R.mode==="plan"){R.pos+=dir;}else{var n=Math.max(0,Math.min(TOTAL_CH-1,g+dir)),r=refOf(n);R.b=r.b;R.c=r.c;}render();window.scrollTo(0,0);}
 function markAndNext(g){var chs=chaptersFor(R.day),was=dayDone(R.day);toggleRead(R.day,g,true);
   if(R.pos<chs.length-1){R.pos++;render();window.scrollTo(0,0);return;}
-  if(dayDone(R.day)){if(!was)toast("Day "+(R.day+1)+" complete! Time to play.");G=null;GDAY=R.day;go("game");}
+  if(dayDone(R.day)){finishSheet(R.day,!was);}
   else{R.pos=chs.findIndex(function(x){return !isRead(R.day,x);});toast("You still have unread chapters today.");render();}}
 
 /* ---------- FAVORITES ----------
@@ -1243,7 +1246,7 @@ document.addEventListener("visibilitychange",function(){if(document.visibilitySt
 /* ---------- PLAN ---------- */
 function vPlan(v){
   var t=dayIndex(),p=PI();
-  var h='<section class="card"><div class="card-head"><div><p class="small muted">Current plan</p><h2>'+p.name+'</h2><p class="small muted">Whole Bible '+p.every+' · about '+Math.round(TOTAL_CH/p.L*10)/10+' chapters a day</p></div><button class="btn sm outline" data-changeplan>Change</button></div><button class="btn secondary block" data-plangame>'+I.game.replace('<svg','<svg width="20" height="20"')+' Play the daily Bible game</button></section>';
+  var h='<section class="card"><div class="card-head"><div><p class="small muted">Current plan</p><h2>'+p.name+'</h2><p class="small muted">Whole Bible '+p.every+' · about '+Math.round(TOTAL_CH/p.L*10)/10+' chapters a day</p></div><button class="btn sm outline" data-changeplan>Change</button></div><button class="btn outline block" data-plannotes>My reading notes</button><button class="btn secondary block" data-plangame>'+I.game.replace('<svg','<svg width="20" height="20"')+' Play the daily Bible game</button></section>';
   h+='<div class="legend"><span><i style="background:var(--success)"></i>Done</span><span><i style="background:color-mix(in srgb,var(--success) 40%,var(--muted))"></i>Started</span><span><i style="background:var(--destructive-soft);box-shadow:inset 0 0 0 1.5px var(--destructive)"></i>Missed</span><span><i style="box-shadow:inset 0 0 0 2px var(--primary);background:var(--muted)"></i>Today</span></div>';
   for(var k=0;k<p.n;k++){var n=roundDone(k);
     h+='<section class="card"><div class="card-head"><div><h3>'+(p.n>1?"Read-through "+(k+1):"Whole Bible")+'</h3><p class="small muted">'+fmt(dateOf(k*p.L),{month:"long",day:"numeric"})+' – '+fmt(dateOf(k*p.L+p.L-1),{month:"long",day:"numeric"})+'</p></div><span class="badge'+(n===p.L?" ok":"")+' tnum">'+n+'/'+p.L+'</span></div><div class="grid91">';
@@ -1251,18 +1254,68 @@ function vPlan(v){
       h+='<button class="'+c+'" data-day="'+i+'" aria-label="Day '+(i+1)+', '+fmt(dateOf(i))+(dayDone(i)?", done":"")+'">'+(i+1)+'</button>';}
     h+='</div></section>';}
   v.innerHTML=h;
-  v.onclick=function(e){var b=e.target.closest("[data-day]");if(b)daySheet(+b.dataset.day);else if(e.target.closest("[data-changeplan]"))planSheet();else if(e.target.closest("[data-plangame]")){G=null;GDAY=null;go("game");}};
+  v.onclick=function(e){var b=e.target.closest("[data-day]");if(b)daySheet(+b.dataset.day);else if(e.target.closest("[data-changeplan]"))planSheet();else if(e.target.closest("[data-plangame]")){G=null;GDAY=null;go("game");}else if(e.target.closest("[data-plannotes]"))openNotes("plan");};
 }
+function finishSheet(d,fresh){var L=$("#layer");
+  L.innerHTML='<div class="overlay"><div class="sheet" role="dialog" aria-modal="true" aria-label="Day '+(d+1)+' complete"><div class="card-head"><div><p class="small muted">'+esc(rangeLabel(chaptersFor(d)))+'</p><h2>'+(fresh?"Day "+(d+1)+" complete. Well done!":"Day "+(d+1)+" is done")+'</h2></div></div><p class="small">What did you learn today?</p>'+noteArea(d,"note-finish",5)+
+    '<div class="row"><button class="btn grow" data-fgame>Save and play today’s game</button><button class="btn outline grow" data-ftoday>Save and go to Today</button></div></div></div>';
+  setTimeout(function(){var t=$("#note-finish");if(t&&!t.value)t.focus();},50);
+  L.onclick=function(e){var b=e.target.closest("button");if(!b)return;var t=$("#note-finish");if(t)flushNote(t);
+    if(b.hasAttribute("data-fgame")){L.innerHTML="";G=null;GDAY=d;go("game");}
+    else if(b.hasAttribute("data-ftoday")){L.innerHTML="";go("today");}
+    if(t&&t.value.trim())toast("Note saved");};}
 function daySheet(d){var chs=chaptersFor(d),q=gameMap()[d];
   var h='<div class="card-head"><div><p class="small muted">'+fmt(dateOf(d),{weekday:"long",month:"long",day:"numeric"})+'</p><h2>Day '+(d+1)+(PI().n>1?' · Round '+(roundOf(d)+1):"")+'</h2></div><button class="btn ghost icon" data-close aria-label="Close">✕</button></div>';
   h+='<p class="muted small">'+rangeLabel(chs)+(q?' · Game best '+q.best+' points':"")+'</p><div class="chlist">'+chs.map(function(g){var dn=isRead(d,g);return'<div class="row" style="flex-wrap:nowrap;gap:0"><button class="chitem'+(dn?" done":"")+'" data-tog="'+g+'"><span class="check">'+I.check+'</span><span class="chname">'+esc(refName(g))+'</span></button><button class="btn ghost icon" data-open="'+g+'" aria-label="Read">'+I.chev+'</button></div>';}).join("")+'</div>';
   h+='<div class="row"><button class="btn grow" data-open="'+chs[0]+'">Read this day</button><button class="btn secondary grow" data-playd>Play game</button></div>';
+  h+='<div class="field"><label for="note-sheet">My notes for this day</label>'+noteArea(d,"note-sheet",3)+'</div>';
   var L=$("#layer");L.innerHTML='<div class="overlay" data-close><div class="sheet" role="dialog" aria-modal="true" aria-label="Day '+(d+1)+'">'+h+'</div></div>';
   L.onclick=function(e){if(e.target.hasAttribute("data-close")||e.target.closest("button[data-close]")){L.innerHTML="";render();return;}
     var b=e.target.closest("button");if(!b)return;
+    var ns=$("#note-sheet");if(ns)flushNote(ns);
     if(b.dataset.tog){toggleRead(d,+b.dataset.tog);daySheet(d);}
     else if(b.dataset.open){L.innerHTML="";R={mode:"plan",day:d,pos:chs.indexOf(+b.dataset.open)};go("read");}
     else if(b.hasAttribute("data-playd")){L.innerHTML="";G=null;GDAY=d;go("game");}};
+}
+
+/* ---------- READING NOTES ----------
+   Private notes for each day of the reading plan: S.notes["plan:day"] = {t:text, at:time saved, day, plan, date, range} */
+function noteKey(d,plan){return(plan||S.plan)+":"+d;}
+function noteFor(d){return(S.notes||{})[noteKey(d)]||null;}
+function setNote(d,text){if(!S.notes)S.notes={};var k=noteKey(d);text=(text||"").replace(/\s+$/,"");
+  if(!text.trim()){if(S.notes[k]){delete S.notes[k];save();}return;}
+  var old=S.notes[k];if(old&&old.t===text)return;
+  S.notes[k]={t:text,at:new Date().toISOString(),day:d,plan:S.plan,date:keyOf(dateOf(d)),range:rangeLabel(chaptersFor(d))};save();}
+var NOTE_PH="What did God teach you today? A verse that stood out, a lesson, a prayer…";
+function noteArea(d,id,rows){var n=noteFor(d);return'<textarea class="input" id="'+id+'" data-note="'+d+'" rows="'+(rows||4)+'" maxlength="5000" placeholder="'+NOTE_PH+'" aria-label="My notes for day '+(d+1)+'">'+esc(n?n.t:"")+'</textarea>'+
+  '<div class="row between small"><span class="muted notesaved" aria-live="polite">'+(n?"Saved "+ago(n.at):"")+'</span><span class="muted">Only you see your notes.</span></div>';}
+/* save as you type (and right away when you leave the box), wherever a note box is shown */
+var noteTimer=null;
+function flushNote(t){clearTimeout(noteTimer);setNote(+t.dataset.note,t.value);var sv=t.parentNode.querySelector(".notesaved");if(sv)sv.textContent=t.value.trim()?"Saved":"";}
+document.addEventListener("input",function(e){var t=e.target;if(!t||!t.dataset||t.dataset.note===undefined)return;var sv=t.parentNode.querySelector(".notesaved");if(sv)sv.textContent="Saving…";clearTimeout(noteTimer);noteTimer=setTimeout(function(){flushNote(t);},700);});
+document.addEventListener("focusout",function(e){var t=e.target;if(t&&t.dataset&&t.dataset.note!==undefined)flushNote(t);});
+var NB={back:"today",q:"",edit:null};
+function openNotes(from){NB.back=from||route;NB.edit=null;go("notes");}
+function vNotes(v){var all=Object.keys(S.notes||{}).map(function(k){return S.notes[k];}).filter(function(n){return n&&n.t;});
+  all.sort(function(a,b){return(b.date||"").localeCompare(a.date||"")||b.day-a.day;});
+  var q=NB.q.trim().toLowerCase(),list=q?all.filter(function(n){return(n.t+" "+(n.range||"")).toLowerCase().indexOf(q)>=0;}):all;
+  var h='<section class="card" style="gap:10px"><div class="row" style="flex-wrap:nowrap"><button class="btn outline icon" data-nback aria-label="Back">'+I.left+'</button><h2 class="grow">My reading notes</h2><span class="badge">'+all.length+'</span></div>'+
+    (all.length?'<input class="input" id="noteSearch" type="search" placeholder="Search your notes" aria-label="Search your notes" value="'+esc(NB.q)+'">':'')+'</section>';
+  if(!all.length)h+='<section class="card"><h3>No notes yet</h3><p class="small muted">After your reading each day, write what you learned in the notes box on the Today screen. Every note is kept here with its day and chapters.</p><button class="btn" data-nback>Go to Today</button></section>';
+  else if(!list.length)h+='<section class="card"><p class="muted">No notes match \u201c'+esc(NB.q)+'\u201d.</p></section>';
+  h+=list.map(function(n){var key=noteKey(n.day,n.plan),cur=n.plan===S.plan,dd=n.date?parseD(n.date):dateOf(n.day);
+    var head='<div class="row between" style="flex-wrap:nowrap;gap:8px"><div style="min-width:0"><p class="small muted">'+fmt(dd,{weekday:"short",month:"short",day:"numeric",year:"numeric"})+(cur?"":" · "+esc(PLAN_INFO[n.plan]?PLAN_INFO[n.plan].name:"")+" plan")+'</p><h3>Day '+(n.day+1)+(n.range?' · '+esc(n.range):'')+'</h3></div>'+(cur&&NB.edit!==key?'<button class="btn sm outline" data-nedit="'+key+'">Edit</button>':'')+'</div>';
+    if(NB.edit===key)return'<section class="card" style="gap:8px">'+head+noteArea(n.day,"note-edit",6)+'<div><button class="btn sm" data-ndone>Done</button></div></section>';
+    return'<section class="card" style="gap:8px">'+head+'<p class="notetext">'+esc(n.t)+'</p><div class="row"><button class="btn sm ghost" data-ncopy="'+key+'">Copy</button>'+(cur?'<button class="btn sm ghost" data-nread="'+n.day+'">Read this day</button>':'')+'</div></section>';}).join("");
+  v.innerHTML=h;
+  if(NB.edit){var ta=$("#note-edit");if(ta){ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length);}}
+  v.oninput=function(e){if(e.target.id==="noteSearch"){NB.q=e.target.value;var pos=e.target.selectionStart;vNotes(v);var ns=$("#noteSearch");if(ns){ns.focus();ns.setSelectionRange(pos,pos);}}};
+  v.onclick=function(e){var b=e.target.closest("button");if(!b)return;
+    if(b.hasAttribute("data-nback")){go(NB.back==="notes"?"today":NB.back);return;}
+    if(b.dataset.nedit){NB.edit=b.dataset.nedit;vNotes(v);return;}
+    if(b.hasAttribute("data-ndone")){var ta=$("#note-edit");if(ta)flushNote(ta);NB.edit=null;vNotes(v);toast("Note saved");return;}
+    if(b.dataset.ncopy){var n=S.notes[b.dataset.ncopy];if(n)copyText("Day "+(n.day+1)+(n.range?" ("+n.range+")":"")+"\n"+n.t);return;}
+    if(b.dataset.nread){var d=+b.dataset.nread,cc=chaptersFor(d);R={mode:"plan",day:d,pos:0};go("read");}};
 }
 
 /* ---------- GAME ---------- */
